@@ -10,7 +10,9 @@ src/
 ├── domain/             # Entidades y reglas de negocio independientes
 ├── application/        # Casos de uso; orquestan el dominio
 └── infrastructure/     # Adaptadores externos y configuración de NestJS
-    └── http/           # API HTTP y controladores
+    ├── http/           # API HTTP y controladores
+    └── persistence/
+        └── postgres/   # Conexiones, constantes, entidades y consultas SQL
 ```
 
 La dependencia fluye hacia adentro: `infrastructure` puede depender de
@@ -110,10 +112,14 @@ docker compose down -v
 docker compose up -d --force-recreate
 ```
 
-Para iniciar la API fuera de Docker, configura `DATABASE_URL` con una base de
-datos accesible desde el host y `POSTGRES_POOL_MAX`. Dentro de Compose,
-`DATABASE_URL` se construye con `POSTGRES_DB`, `POSTGRES_USER` y
-`POSTGRES_PASSWORD`.
+La configuración PostgreSQL se carga desde `src/app.properties.ts` mediante
+`ConfigModule`. Para iniciar la API fuera de Docker, configura `POSTGRES_HOST`,
+`POSTGRES_PORT`, `POSTGRES_USER` y `POSTGRES_PASSWORD`; también puedes ajustar
+`POSTGRES_POOL_MAX`. El nombre de la base se define como constante
+`PROMOTIONS_DATABASE_NAME` y debe existir en PostgreSQL. Dentro de Compose, la
+base inicializada es `limited_slots` y la API usa el host `postgres` y el
+puerto interno `5432`. La infraestructura mantiene un pool por nombre de base
+de datos y NestJS cierra todos los pools durante el apagado de la aplicación.
 
 ## Crear una promoción
 
@@ -127,9 +133,10 @@ datos accesible desde el host y `POSTGRES_POOL_MAX`. Dentro de Compose,
 }
 ```
 
-Las fechas deben ser valores ISO 8601 con zona horaria. La respuesta incluye el
-identificador, capacidad, vigencia y estado inicial (`SCHEDULED`, `ACTIVE` o
-`EXPIRED`).
+El endpoint no valida explícitamente la presencia ni el tipo de los campos;
+envía valores interpretables como fechas y que cumplan las reglas del dominio.
+La respuesta incluye el identificador, capacidad, vigencia y estado inicial
+(`SCHEDULED`, `ACTIVE` o `EXPIRED`).
 
 ## Pruebas
 

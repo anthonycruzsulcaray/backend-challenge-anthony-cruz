@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { InvalidPromotionError } from '../../../../src/domain/promotions/invalid-promotion.error.js';
-import { Promotion } from '../../../../src/domain/promotions/promotion.js';
+import { InvalidPromotionError } from '../../../../src/domain/promotion/errors/invalid-promotion.error.ts';
+import { Promotion } from '../../../../src/domain/promotion/entity/promotion.entity.ts';
 
 describe('Promoción', () => {
   const createdAt = new Date('2026-01-01T00:00:00.000Z');

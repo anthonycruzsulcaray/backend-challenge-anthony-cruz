@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Promotion } from '../../domain/promotions/promotion.js';
-import type { PromotionRepository } from '../../domain/promotions/promotion.repository.js';
-
-export const PROMOTION_REPOSITORY = Symbol('PROMOTION_REPOSITORY');
+import { Promotion } from '../../domain/promotion/entity/promotion.entity.ts';
+import type { PromotionRepository } from '../../domain/promotion/repository/promotion.repository.ts';
 
 export interface CreatePromotionInput {
   capacity: number;

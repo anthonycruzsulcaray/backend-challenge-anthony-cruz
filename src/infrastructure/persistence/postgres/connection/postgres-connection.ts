@@ -1,0 +1,39 @@
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Pool, type PoolConfig } from 'pg';
+
+@Injectable()
+export class PostgresConfig implements OnModuleDestroy {
+  private readonly connections = new Map<string, Pool>();
+  private readonly configParameters: PoolConfig;
+
+  constructor(configService: ConfigService) {
+    this.configParameters =
+      configService.getOrThrow<PoolConfig>('postgresParameters');
+  }
+
+  conn(database?: string): Pool {
+    const databaseName = database ?? this.configParameters.database;
+    if (!databaseName) {
+      throw new Error('A PostgreSQL database name must be configured');
+    }
+
+    const existingConnection = this.connections.get(databaseName);
+    if (existingConnection) {
+      return existingConnection;
+    }
+
+    const connection = new Pool({
+      ...this.configParameters,
+      database: databaseName,
+    });
+    this.connections.set(databaseName, connection);
+    return connection;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await Promise.all(
+      Array.from(this.connections.values(), (connection) => connection.end()),
+    );
+  }
+}

@@ -31,6 +31,20 @@ Mantén `src/main.ts` como punto de arranque y el módulo de NestJS dentro de
 `src/infrastructure`. No agregues dependencias de framework a `domain` ni a
 `application`; registra los casos de uso y adaptadores en la composición de
 infraestructura.
+Los cuerpos de las solicitudes REST deben tener su tipo o interfaz en
+`src/infrastructure/http/dtos/` e importarse desde el controlador; no declares
+la estructura del body inline ni uses entidades de dominio como contratos HTTP.
+Estos DTOs pueden ser tipos simples sin validación en tiempo de ejecución.
+Todos los módulos NestJS propios de la aplicación deben pertenecer a
+`src/infrastructure`; todos los módulos funcionales y de integración deben
+ubicarse en `src/infrastructure/modules/`. `src/infrastructure/app.module.ts`
+es el único módulo raíz de composición: importa los módulos funcionales, que
+pueden importar los módulos de integración que requieran, siguiendo el patrón
+de `reto-swapi-mongodb-2026/src/app.module.ts`. Al crear o mover módulos,
+actualiza sus imports y referencias en los módulos consumidores.
+Dentro de cada funcionalidad del dominio, ubica las entidades en `entity/`,
+los errores de dominio en `errors/` y los contratos de repositorio en
+`repositories/`.
 
 ## Convenciones
 
@@ -49,13 +63,24 @@ infraestructura.
 - Usa nombres descriptivos y evita abreviaciones ambiguas. Los nombres
   booleanos deben indicar una condición, por ejemplo `isActive`,
   `hasPermissions` o `canEdit`.
-- Como el proyecto usa ESM/NodeNext, incluye la extensión `.js` en imports
-  relativos de TypeScript.
+- Usa la extensión `.ts` en imports relativos que apunten a archivos TypeScript.
+  `rewriteRelativeImportExtensions` en `tsconfig.json` los transforma a la
+  extensión de ejecución al compilar; conserva extensiones reales de módulos
+  JavaScript externos.
 - Mantén los cambios acotados al requisito y actualiza pruebas y documentación
   directamente relacionadas.
 - No elimines ni reemplaces archivos o recursos existentes ajenos a la tarea.
 - No agregues dependencias si la funcionalidad puede resolverse con las
   existentes.
+
+## Configuración de entorno
+
+- Cada variable de entorno nueva o modificada para la aplicación y declarada
+  en `.env` o `.env.example` debe mapearse también en `src/app.properties.ts`,
+  dentro de su sección de configuración correspondiente.
+- Los componentes deben consumir esa configuración mediante `ConfigService`;
+  evita leer directamente `process.env` fuera de `src/app.properties.ts`,
+  excepto en el arranque cuando sea necesario.
 
 ## Buenas prácticas de desarrollo backend Senior
 
@@ -88,10 +113,9 @@ infraestructura.
 
 ## Seguridad
 
-- No crees commits, no hagas push ni abras pull requests en GitHub sin el
-  consentimiento explícito del usuario. Antes de realizar cualquiera de estas
-  acciones, solicita aprobación; no la infieras de una petición para implementar
-  o revisar cambios.
+- No crees commits, no hagas push, no abras ni crees pull requests y no hagas
+  merge en GitHub. Esta prohibición es absoluta y no se omite aunque el usuario
+  lo solicite o dé su aprobación explícita.
 - Usa consultas SQL parametrizadas para todos los valores dinámicos; no
   construyas SQL concatenando entradas de usuario.
 - Valida las entradas en los límites HTTP y define límites superiores para

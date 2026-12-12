@@ -6,20 +6,23 @@ import {
   HttpStatus,
   Post,
 } from '@nestjs/common';
-import { CreatePromotionUseCase } from '../../../application/use-cases/create-promotion.use-case.js';
-import { InvalidPromotionError } from '../../../domain/promotions/invalid-promotion.error.js';
-import { parseCreatePromotionRequest } from '../dtos/create-promotion.request.js';
+import { CreatePromotionUseCase } from '../../../application/use-cases/create-promotion.use-case.ts';
+import { InvalidPromotionError } from '../../../domain/promotion/errors/invalid-promotion.error.ts';
+import type { CreatePromotionBody } from '../dtos/create-promotion.body.ts';
 
-@Controller()
-export class AppController {
+@Controller('promotions')
+export class PromotionsController {
   constructor(private readonly createPromotionUseCase: CreatePromotionUseCase) {}
 
-  @Post('promotions')
+  @Post()
   @HttpCode(HttpStatus.CREATED)
-  async createPromotion(@Body() body: unknown) {
-    const input = parseCreatePromotionRequest(body);
-
+  async createPromotion(@Body() body: CreatePromotionBody) {
     try {
+      const input = {
+        ...body,
+        startsAt: new Date(body.startsAt),
+        endsAt: new Date(body.endsAt),
+      };
       const promotion = await this.createPromotionUseCase.execute(input);
       return {
         promotionId: promotion.id,

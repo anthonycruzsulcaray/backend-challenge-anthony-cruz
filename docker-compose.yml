@@ -8,7 +8,10 @@ services:
       provider:
         condition: service_started
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-acruzsu}:${POSTGRES_PASSWORD:-12345}@postgres:5432/${POSTGRES_DB:-limited_slots}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5434
+      POSTGRES_USER: ${POSTGRES_USER:-acruzsu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-12345}
       POSTGRES_POOL_MAX: ${POSTGRES_POOL_MAX:-10}
       PORT: ${PORT:-3000}
     ports:
@@ -17,7 +20,7 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-limited_slots}
+      POSTGRES_DB: limited_slots
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-12345}
       POSTGRES_USER: ${POSTGRES_USER:-acruzsu}
     ports:

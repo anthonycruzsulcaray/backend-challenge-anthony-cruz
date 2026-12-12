@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CreatePromotionUseCase } from '../../../../src/application/use-cases/create-promotion.use-case.js';
-import type { Promotion } from '../../../../src/domain/promotions/promotion.js';
+import { CreatePromotionUseCase } from '../../../../src/application/use-cases/create-promotion.use-case.ts';
+import type { Promotion } from '../../../../src/domain/promotion/entity/promotion.entity.ts';
 
 describe('Caso de uso: crear promoción', () => {
   it('persiste y devuelve la promoción creada', async () => {

@@ -1,4 +1,4 @@
-import { InvalidPromotionError } from './invalid-promotion.error.js';
+import { InvalidPromotionError } from '../errors/invalid-promotion.error.ts';
 
 export type PromotionStatus = 'SCHEDULED' | 'ACTIVE' | 'EXPIRED';
 
