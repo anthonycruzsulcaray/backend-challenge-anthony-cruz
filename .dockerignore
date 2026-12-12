@@ -1,0 +1,13 @@
+.git
+.github
+.vscode
+coverage
+dist
+node_modules
+provider
+test
+.env
+.env.*
+*.pdf
+*.tsbuildinfo
+memoria.md

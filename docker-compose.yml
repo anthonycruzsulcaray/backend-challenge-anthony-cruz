@@ -1,0 +1,42 @@
+services:
+  api:
+    build:
+      context: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      provider:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-cupos}:${POSTGRES_PASSWORD:-local-only-password}@postgres:5432/${POSTGRES_DB:-limited_slots}
+      POSTGRES_POOL_MAX: ${POSTGRES_POOL_MAX:-10}
+      PORT: ${PORT:-3000}
+    ports:
+      - '${PORT:-3000}:${PORT:-3000}'
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-limited_slots}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only-password}
+      POSTGRES_USER: ${POSTGRES_USER:-cupos}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./src/infrastructure/persistence/postgres/migrations/001_create_promotions.sql:/docker-entrypoint-initdb.d/001_create_promotions.sql:ro
+
+  provider:
+    image: cupos-provider:1.0
+    user: '65534:65534'
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  postgres_data:

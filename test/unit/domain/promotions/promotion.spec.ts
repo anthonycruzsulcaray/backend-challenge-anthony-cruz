@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { InvalidPromotionError } from '../../../../src/domain/promotions/invalid-promotion.error.js';
+import { Promotion } from '../../../../src/domain/promotions/promotion.js';
+
+describe('Promoción', () => {
+  const createdAt = new Date('2026-01-01T00:00:00.000Z');
+  const startsAt = new Date('2026-01-02T00:00:00.000Z');
+  const endsAt = new Date('2026-01-03T00:00:00.000Z');
+
+  it('crea una promoción con capacidad positiva y un período de vigencia válido', () => {
+    const promotion = Promotion.create({
+      id: 'promotion-1',
+      capacity: 10,
+      startsAt,
+      endsAt,
+      createdAt,
+    });
+
+    expect(promotion.capacity).toBe(10);
+    expect(promotion.getStatus(createdAt)).toBe('SCHEDULED');
+    expect(promotion.getStatus(startsAt)).toBe('ACTIVE');
+    expect(promotion.getStatus(endsAt)).toBe('EXPIRED');
+  });
+
+  it('rechaza una capacidad no positiva', () => {
+    expect(() =>
+      Promotion.create({
+        id: 'promotion-1',
+        capacity: 0,
+        startsAt,
+        endsAt,
+        createdAt,
+      }),
+    ).toThrow(InvalidPromotionError);
+  });
+
+  it('rechaza un período de vigencia inválido o invertido', () => {
+    expect(() =>
+      Promotion.create({
+        id: 'promotion-1',
+        capacity: 10,
+        startsAt: endsAt,
+        endsAt: startsAt,
+        createdAt,
+      }),
+    ).toThrow('Promotion end date must be after its start date.');
+
+    expect(() =>
+      Promotion.create({
+        id: 'promotion-1',
+        capacity: 10,
+        startsAt,
+        endsAt: new Date('invalid'),
+        createdAt,
+      }),
+    ).toThrow('Promotion dates must be valid.');
+  });
+});
