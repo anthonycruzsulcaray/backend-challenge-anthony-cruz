@@ -24,33 +24,94 @@ implementarán por etapas.
 
 ## Ejecución local con Docker
 
-Para personalizar la configuración local, copia `.env.example` a `.env` y
-ajusta sus valores. PowerShell:
+Se requiere Docker 24 o superior con el complemento Docker Compose. Ejecuta los
+comandos desde la raíz del repositorio. Para crear `.env` sin sobrescribir una
+configuración existente, usa PowerShell:
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-En macOS o Linux, usa `cp .env.example .env`. Docker Compose carga `.env`
-automáticamente. La plantilla contiene valores solo para desarrollo local; no
-uses esas credenciales en producción.
+En macOS o Linux:
 
-```bash
+```sh
+test -f .env || cp .env.example .env
+```
+
+Docker Compose carga `.env` automáticamente. Los valores de `.env.example` son
+solo para desarrollo local; no uses esas credenciales en producción.
+
+### Primera puesta en marcha o reconstrucción completa
+
+La imagen del proveedor viene como archivo y no se construye desde este
+repositorio. Verifica primero su SHA-256; debe coincidir con
+`5d7d398a1a13085743a90351c96218a2b9a00502ff6c4afd32b265155253e734`.
+
+PowerShell:
+
+```powershell
+Get-FileHash provider\provider-image.tar -Algorithm SHA256
+docker load -i provider\provider-image.tar
+docker compose pull postgres
+docker compose build --no-cache api
+docker compose up -d --force-recreate
+```
+
+macOS o Linux:
+
+```sh
+sha256sum provider/provider-image.tar
 docker load -i provider/provider-image.tar
-docker compose up --build
+docker compose pull postgres
+docker compose build --no-cache api
+docker compose up -d --force-recreate
 ```
 
-La carga de la imagen del proveedor es necesaria una sola vez por máquina. La API
-queda disponible en `http://localhost:3000`; PostgreSQL conserva los datos en un
-volumen Docker. El proveedor se comunica con la API dentro de la red de Compose
-en `http://provider:9000`. Las credenciales definidas en Compose son solo para
-desarrollo local y no deben usarse en producción. PostgreSQL no publica un
-puerto en el host; para inspeccionar la base usa
-`docker compose exec postgres psql -U cupos -d limited_slots`.
+El primer comando verifica la imagen del proveedor; cárgala solo si el hash
+coincide. Compose inicia la API, PostgreSQL y el proveedor. Comprueba el estado
+y revisa los logs con:
 
-El esquema inicial de PostgreSQL se crea al iniciar un volumen nuevo. Para
-iniciar la API fuera de Docker, configura `DATABASE_URL` con una base de datos
-accesible desde el host y `POSTGRES_POOL_MAX`. Dentro de Docker Compose,
+```sh
+docker compose ps
+docker compose logs --tail=100 api postgres provider
+```
+
+La API queda disponible en `http://localhost:3000`. PostgreSQL conserva los
+datos en el volumen `postgres_data` y publica el puerto `5434` del host hacia
+el puerto `5432` del contenedor. Puedes conectarte desde el host a
+`localhost:5434`; la API se conecta dentro de Docker usando
+`postgres:5432`. Cambia `POSTGRES_PORT` en `.env` si necesitas otro puerto host.
+Para abrir una consola de PostgreSQL con los valores configurados, usa
+`docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`.
+El proveedor está disponible para la API en `http://provider:9000`.
+
+### Recrear servicios después de cambios
+
+- Si cambió el código de la API o el `Dockerfile`, reconstruye y recrea solo la
+  API con `docker compose up -d --build api`. Para una compilación sin caché,
+  ejecuta antes `docker compose build --no-cache api`.
+- Si cambió `.env` o `docker-compose.yml`, aplica la nueva configuración con
+  `docker compose up -d --force-recreate`.
+- Si cambiaron el código y la configuración, ejecuta
+  `docker compose up -d --build --force-recreate`.
+- Si cambió la imagen base de PostgreSQL, actualízala con
+  `docker compose pull postgres` y después ejecuta
+  `docker compose up -d --force-recreate postgres`.
+
+Recrear los contenedores no elimina el volumen de PostgreSQL. Las variables
+`POSTGRES_DB`, `POSTGRES_USER` y `POSTGRES_PASSWORD`, así como los scripts de
+inicialización, solo configuran una base cuando el volumen está vacío. Cambiar
+esas variables no modifica las credenciales ni los datos de un volumen ya
+inicializado. `docker compose down -v` sí elimina el volumen y todos sus datos;
+úsalo únicamente si quieres reiniciar la base desde cero:
+
+```sh
+docker compose down -v
+docker compose up -d --force-recreate
+```
+
+Para iniciar la API fuera de Docker, configura `DATABASE_URL` con una base de
+datos accesible desde el host y `POSTGRES_POOL_MAX`. Dentro de Compose,
 `DATABASE_URL` se construye con `POSTGRES_DB`, `POSTGRES_USER` y
 `POSTGRES_PASSWORD`.
 
