@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PostgresConfig } from '../../../../../src/infrastructure/persistence/postgres/connection/postgres-connection.ts';
 
@@ -28,5 +29,27 @@ describe('Conexión de PostgreSQL', () => {
 
     expect(mainPoolEnd).toHaveBeenCalledOnce();
     expect(otherPoolEnd).toHaveBeenCalledOnce();
+  });
+
+  it('registra errores de conexiones inactivas sin propagar el evento sin manejar', async () => {
+    const postgresConfig = new PostgresConfig(
+      new ConfigService({
+        postgresParameters: { host: 'localhost', port: 5432, user: 'user' },
+      }),
+    );
+    const pool = postgresConfig.conn('main');
+    const logError = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    const error = new Error('Conexión interrumpida');
+
+    try {
+      expect(() => pool.emit('error', error)).not.toThrow();
+      expect(logError).toHaveBeenCalledWith(
+        'Error en una conexión inactiva de PostgreSQL.',
+        error.stack,
+      );
+    } finally {
+      logError.mockRestore();
+      await postgresConfig.onModuleDestroy();
+    }
   });
 });

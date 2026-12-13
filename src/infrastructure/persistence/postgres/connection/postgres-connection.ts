@@ -1,9 +1,10 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Pool, type PoolConfig } from 'pg';
 
 @Injectable()
 export class PostgresConfig implements OnModuleDestroy {
+  private readonly logger = new Logger(PostgresConfig.name);
   private readonly connections = new Map<string, Pool>();
   private readonly configParameters: PoolConfig;
 
@@ -28,6 +29,12 @@ export class PostgresConfig implements OnModuleDestroy {
     const connection = new Pool({
       ...this.configParameters,
       database: databaseName,
+    });
+    connection.on('error', (error: Error) => {
+      this.logger.error(
+        'Error en una conexión inactiva de PostgreSQL.',
+        error.stack,
+      );
     });
     this.connections.set(databaseName, connection);
     return connection;

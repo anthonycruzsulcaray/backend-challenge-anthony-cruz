@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { vi } from 'vitest';
+import { parse } from 'yaml';
 import { PROMOTION_REPOSITORY } from '../src/domain/promotion/repository/promotion.repository.ts';
 import { PROMOTION_REPORT_REPOSITORY } from '../src/domain/promotion/repository/promotion-report.repository.ts';
 import type { Promotion } from '../src/domain/promotion/entity/promotion.entity.ts';
@@ -38,6 +39,53 @@ describe('Controlador de promociones (e2e)', () => {
 
   it('no expone la ruta raíz predeterminada', () => {
     return request(app.getHttpServer()).get('/').expect(404);
+  });
+
+  it('publica el contrato OpenAPI en YAML', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/openapi.yaml')
+      .expect('Content-Type', /application\/yaml/)
+      .expect(200);
+    const document = parse(response.text);
+    expect(document.openapi).toBe('3.0.3');
+    expect(Object.keys(document.paths).sort()).toEqual([
+      '/claims/{claim_uuid}',
+      '/promotions',
+      '/promotions/{promotion_uuid}/claims',
+      '/promotions/{promotion_uuid}/report',
+    ]);
+    expect(document.components.schemas.PromotionReport.required).toEqual([
+      'promotionUuid',
+      'confirmed',
+      'pending',
+      'waiting',
+      'failed',
+      'quarantined',
+    ]);
+    expect(
+      document.paths['/promotions/{promotion_uuid}/claims'].post.responses['409'],
+    ).toBeDefined();
+  });
+
+  it('no publica una representación JSON del contrato', () => {
+    return request(app.getHttpServer()).get('/openapi.json').expect(404);
+  });
+
+  it('publica la interfaz Swagger UI y sus recursos locales', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/docs')
+      .expect('Content-Type', /text\/html/)
+      .expect(200);
+    expect(response.text).toContain("url: '/openapi.yaml'");
+    expect(response.text).toContain('validatorUrl: null');
+    await request(app.getHttpServer())
+      .get('/docs/swagger-ui.css')
+      .expect('Content-Type', /text\/css/)
+      .expect(200);
+    await request(app.getHttpServer())
+      .get('/docs/swagger-ui-bundle.js')
+      .expect('Content-Type', /application\/javascript/)
+      .expect(200);
   });
 
   it('crea una promoción con capacidad y período de vigencia válidos', async () => {

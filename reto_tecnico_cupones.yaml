@@ -1,0 +1,169 @@
+openapi: 3.0.3
+info:
+  title: API de cupos limitados
+  version: 1.0.0
+  description: Promociones, reclamos y confirmaciones asíncronas con proveedor externo.
+paths:
+  /promotions:
+    post:
+      summary: Crear una promoción
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePromotion' }
+            example:
+              capacity: 500
+              starts_at: '2030-01-01T10:00:00-05:00'
+              ends_at: '2030-01-02T10:00:00-05:00'
+      responses:
+        '201':
+          description: Promoción creada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Promotion' }
+              example:
+                promotionUuid: c594673e-faa2-4c87-94f8-a207b827a999
+                capacity: 500
+                startsAt: '2030-01-01T15:00:00.000Z'
+                endsAt: '2030-01-02T15:00:00.000Z'
+                createdAt: '2029-12-01T15:00:00.000Z'
+                status: SCHEDULED
+        '400': &badRequest
+          description: Solicitud inválida.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /promotions/{promotion_uuid}/claims:
+    post:
+      summary: Reclamar un cupo
+      description: Devuelve el estado inicial sin esperar la confirmación del proveedor.
+      parameters:
+        - &promotionParameter
+          name: promotion_uuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateClaim' }
+            example: { user_uuid: persona-123 }
+      responses:
+        '201':
+          description: Reclamo registrado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Claim' }
+              example:
+                claimUuid: 7c4219c9-a0d3-4f13-8b79-f14f090c6970
+                promotionUuid: c594673e-faa2-4c87-94f8-a207b827a999
+                status: PENDING
+                createdAt: '2030-01-01T15:00:00.000Z'
+        '400': *badRequest
+        '404': &notFound
+          description: El recurso no existe.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: La promoción no está vigente o el usuario ya reclamó.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /claims/{claim_uuid}:
+    get:
+      summary: Consultar el estado de un reclamo
+      parameters:
+        - name: claim_uuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Estado actual del reclamo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Claim' }
+        '400': *badRequest
+        '404': *notFound
+  /promotions/{promotion_uuid}/report:
+    get:
+      summary: Consultar el reporte de una promoción
+      description: La cuarentena es un subconjunto de los fallidos y permanece contada hasta su procesamiento.
+      parameters:
+        - *promotionParameter
+      responses:
+        '200':
+          description: Conteos actuales de la promoción.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PromotionReport' }
+              example:
+                promotionUuid: c594673e-faa2-4c87-94f8-a207b827a999
+                confirmed: 1
+                pending: 2
+                waiting: 3
+                failed: 1
+                quarantined: 1
+        '400': *badRequest
+        '404': *notFound
+components:
+  schemas:
+    CreatePromotion:
+      type: object
+      required: [capacity, starts_at, ends_at]
+      properties:
+        capacity: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        starts_at: { type: string, format: date-time, description: ISO 8601 con zona horaria explícita. }
+        ends_at: { type: string, format: date-time, description: Posterior a starts_at y a la creación. }
+    Promotion:
+      type: object
+      required: [promotionUuid, capacity, startsAt, endsAt, createdAt, status]
+      properties:
+        promotionUuid: { type: string, format: uuid }
+        capacity: { type: integer, minimum: 1 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        status: { type: string, enum: [SCHEDULED, ACTIVE, EXPIRED] }
+    CreateClaim:
+      type: object
+      required: [user_uuid]
+      properties:
+        user_uuid:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: '\S'
+          description: Identificador no vacío; no se exige formato UUID.
+    Claim:
+      type: object
+      required: [claimUuid, promotionUuid, status, createdAt]
+      properties:
+        claimUuid: { type: string, format: uuid }
+        promotionUuid: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING, WAITING, CONFIRMED, FAILED] }
+        createdAt: { type: string, format: date-time }
+    PromotionReport:
+      type: object
+      required: [promotionUuid, confirmed, pending, waiting, failed, quarantined]
+      properties:
+        promotionUuid: { type: string, format: uuid }
+        confirmed: { type: integer, minimum: 0 }
+        pending: { type: integer, minimum: 0 }
+        waiting: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        quarantined: { type: integer, minimum: 0 }
+    Error:
+      type: object
+      required: [statusCode, message]
+      properties:
+        statusCode: { type: integer }
+        message:
+          oneOf:
+            - { type: string }
+            - type: array
+              items: { type: string }
+        error: { type: string }

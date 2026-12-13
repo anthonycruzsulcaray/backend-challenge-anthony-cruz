@@ -26,6 +26,16 @@ consultar su estado.
 Las confirmaciones y el procesamiento de vencimientos y cuarentenas se ejecutan
 en segundo plano.
 
+Se eligió PostgreSQL como única fuente de verdad: los bloqueos por promoción,
+la restricción de unicidad y las transacciones protegen los cupos y la cola
+frente a concurrencia y reinicios. Se descartó añadir Redis u otra base para
+evitar coordinación entre almacenes. Se asume que el proveedor identifica cada
+solicitud por el UUID del reclamo; su sandbox no conserva sus propias
+confirmaciones al reiniciarse.
+
+Se utilizó IA como apoyo para analizar requisitos, implementar cambios y preparar
+pruebas; las verificaciones y sus limitaciones se indican a continuación.
+
 ## Ejecución local con Docker
 
 Se requiere Docker 24 o superior con el complemento Docker Compose. Ejecuta los
@@ -115,6 +125,41 @@ No hay un procedimiento automático de actualización para bases existentes.
 Antes de actualizar la API, deténla, respalda la base y revisa su esquema y
 datos. Aplicar los scripts de creación sobre tablas existentes no la actualiza.
 
+### Respaldo y actualización de una base existente
+
+1. Detén todas las instancias de la API y cualquier otro escritor. En el Compose
+   local, `docker compose stop api` detiene únicamente la API.
+2. Crea y verifica un respaldo fuera del repositorio. Por ejemplo, en
+   PowerShell, comprueba primero que `..\limited_slots.backup` no exista y
+   ejecuta:
+
+   ```powershell
+   if (Test-Path ..\limited_slots.backup) { throw 'El respaldo ya existe.' }
+   @'
+   set -eu
+   pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/limited_slots.backup
+   pg_restore -l /tmp/limited_slots.backup > /dev/null
+   '@ | docker compose exec -T postgres sh -s
+   if ($LASTEXITCODE -ne 0) { throw 'Falló la creación o lectura del respaldo.' }
+   docker compose cp postgres:/tmp/limited_slots.backup ..\limited_slots.backup
+   if ($LASTEXITCODE -ne 0) { throw 'Falló la copia del respaldo.' }
+   ```
+
+   El respaldo contiene datos de usuarios: protégelo y no lo subas a Git.
+   `pg_restore -l` comprueba su índice, no sustituye una restauración de prueba.
+   Restaura una copia en una base **aislada y vacía**, con `pg_restore
+   --exit-on-error`, y verifica el esquema y los conteos antes de continuar.
+3. Compara tablas, columnas, tipos, restricciones, índices y la identidad de
+   `queue_number` con `001_create_promotions.sql` y `002_create_claims.sql`.
+   La base local inspeccionada coincidía con el esquema actual y no requería
+   cambios. Si otra base difiere, prepara y prueba una migración específica
+   antes de actualizar: no ejecutes los scripts iniciales sobre tablas existentes
+   ni elimines el volumen. Conserva el respaldo hasta validar la aplicación.
+4. Una vez verificados el esquema y el respaldo, actualiza la API y comprueba
+   las consultas y reclamos. Ante errores, detén los escritores y restaura el
+   respaldo únicamente en un destino revisado; restaurarlo sobre datos nuevos
+   podría sobrescribir trabajo posterior.
+
 `docker compose down -v` sí elimina el volumen y todos sus datos;
 úsalo únicamente si quieres reiniciar la base desde cero:
 
@@ -180,6 +225,21 @@ obtiene en una sola consulta a PostgreSQL.
 
 Un UUID inválido devuelve `400` y una promoción inexistente devuelve `404`.
 
+El contrato OpenAPI 3.0 con ejemplos está en `reto_tecnico_cupones.yaml`, la
+fuente única de la documentación. La API lo publica en `GET /openapi.yaml`;
+Swagger UI carga ese YAML directamente. Después de modificar el archivo,
+reinicia la API; si usas Docker, reconstruye la imagen de la API.
+
+### Visualizar la documentación localmente
+
+Con la API en ejecución, abre **http://localhost:3000/docs**. Swagger UI
+muestra las rutas y permite probarlas con **Try it out**; sus archivos se
+sirven localmente y la validación externa está desactivada. Las solicitudes
+realizadas desde la interfaz crean o modifican datos reales de la API.
+
+`/openapi.yaml` también permite descargar el contrato. Si la API usa otro
+puerto, reemplaza `3000` por el puerto configurado.
+
 ## Reclamos
 
 `POST /promotions/{promotion_uuid}/claims`
@@ -237,6 +297,9 @@ una restricción. Los índices cubren la lista FIFO, reclamos pendientes,
 cuarentenas y vencimientos; su rendimiento con grandes volúmenes todavía debe
 medirse con datos y carga representativos. El esquema debe migrarse antes de
 desplegar la API; los scripts de inicialización no actualizan volúmenes existentes.
+Si se interrumpe una conexión inactiva, el pool registra el error y puede abrir
+otra al recuperarse PostgreSQL; las operaciones que fallen durante la caída
+siguen notificando el error.
 
 ## Pruebas
 
@@ -286,3 +349,33 @@ Si `CLAIMS_TEST_POSTGRES_PORT` no está definido, se omiten las pruebas con
 PostgreSQL; si `CLAIMS_TEST_PROVIDER_URL` no está definido, se omite además la
 prueba con el proveedor real. El puerto del proveedor en el Compose de pruebas
 es fijo; el de PostgreSQL se configura mediante `CLAIMS_TEST_POSTGRES_PORT`.
+
+### Prueba de carga
+
+Con la imagen del proveedor ya cargada, crea un Compose **aislado** con una
+base y proveedor descartables. Antes, comprueba que no existan el proyecto
+`cupos-carga`, su volumen `cupos-carga_postgres_data` ni servicios usando los
+puertos elegidos. Por ejemplo, en PowerShell:
+
+```powershell
+$env:PORT = '13031'
+$env:POSTGRES_PORT = '15543'
+docker compose -p cupos-carga up -d --build --wait
+npm run test:load -- http://127.0.0.1:13031
+docker compose -p cupos-carga down
+```
+
+El volumen del proyecto de prueba permanece después de `down`; revísalo antes
+de eliminarlo. La URL debe apuntar a la API aislada publicada en ese puerto. La prueba crea
+una promoción y hasta 36 000 reclamos: intenta 300 solicitudes por segundo
+durante dos minutos y exige que todas respondan en menos de un segundo. Se
+detiene si alcanza 300 solicitudes simultáneas o si el generador se atrasa más
+de un segundo. Muestra latencias, tasa y errores y devuelve código no cero si
+no se cumple el objetivo. **No la ejecutes contra datos importantes.**
+
+En la última validación local del código final, la carga se detuvo por
+saturación antes de los dos minutos: se enviaron y completaron 308 solicitudes
+sin errores HTTP, pero 300 tardaron al menos un segundo (máximo aproximado de
+6,59 s). La tasa efectiva de envío fue de aproximadamente 248 solicitudes por
+segundo. Por tanto, el objetivo de carga y latencia **no está validado** y
+requiere optimización y medición adicional.

@@ -111,6 +111,133 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
     expect(promotion.rows[0].occupied_count).toBe('3');
   });
 
+  it('revierte el incremento de cupos cuando un reclamo duplicado no se inserta', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 2, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    expect(
+      (await repository.create(randomUUID(), promotionUuid, 'first')).kind,
+    ).toBe('created');
+    expect(
+      (await repository.create(randomUUID(), promotionUuid, 'first')).kind,
+    ).toBe('duplicate');
+    const next = await repository.create(randomUUID(), promotionUuid, 'second');
+    expect(next.kind).toBe('created');
+    if (next.kind !== 'created') throw new Error('No se creó el reclamo.');
+    expect(next.claim.status).toBe('PENDING');
+    const promotion = await pool.query<{ occupied_count: string }>(
+      'SELECT occupied_count FROM promotions WHERE uuid = $1',
+      [promotionUuid],
+    );
+    expect(promotion.rows[0].occupied_count).toBe('2');
+  });
+
+  it('revierte la transacción si la inserción falla durante la asignación', async () => {
+    const promotionUuid = randomUUID();
+    const claimUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 2, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    await repository.create(claimUuid, promotionUuid, 'first');
+    await expect(
+      repository.create(claimUuid, promotionUuid, 'second'),
+    ).rejects.toThrow();
+    const next = await repository.create(randomUUID(), promotionUuid, 'second');
+    expect(next.kind).toBe('created');
+    if (next.kind !== 'created') throw new Error('No se creó el reclamo.');
+    expect(next.claim.status).toBe('PENDING');
+    const promotion = await pool.query<{ occupied_count: string }>(
+      'SELECT occupied_count FROM promotions WHERE uuid = $1',
+      [promotionUuid],
+    );
+    expect(promotion.rows[0].occupied_count).toBe('2');
+  });
+
+  it('rechaza el reclamo si la promoción vence mientras espera el bloqueo', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 1, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    const client = await pool.connect();
+    let transactionOpen = false;
+    try {
+      await client.query('BEGIN');
+      transactionOpen = true;
+      await client.query('SELECT uuid FROM promotions WHERE uuid = $1 FOR UPDATE', [
+        promotionUuid,
+      ]);
+      const creating = repository.create(randomUUID(), promotionUuid, 'late');
+      let isWaiting = false;
+      for (let attempt = 0; attempt < 40 && !isWaiting; attempt++) {
+        const blocked = await pool.query<{ is_waiting: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1 FROM pg_stat_activity
+             WHERE $1 = ANY(pg_blocking_pids(pid))
+           ) AS is_waiting`,
+          [client.processID],
+        );
+        isWaiting = blocked.rows[0].is_waiting;
+        if (!isWaiting) await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(isWaiting).toBe(true);
+      await client.query(
+        "UPDATE promotions SET ends_at = clock_timestamp() - interval '1 second' WHERE uuid = $1",
+        [promotionUuid],
+      );
+      await client.query('COMMIT');
+      transactionOpen = false;
+      expect((await creating).kind).toBe('promotion-not-active');
+      const result = await pool.query<{ occupied_count: string; claims: string }>(
+        `SELECT occupied_count,
+           (SELECT count(*) FROM claims WHERE promotion_uuid = $1) AS claims
+         FROM promotions WHERE uuid = $1`,
+        [promotionUuid],
+      );
+      expect(result.rows[0]).toEqual({ occupied_count: '0', claims: '0' });
+    } finally {
+      if (transactionOpen) await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+
+  it('rechaza reclamos fuera de vigencia aunque sean duplicados', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 1, clock_timestamp() + interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    expect(
+      (await repository.create(randomUUID(), promotionUuid, 'person')).kind,
+    ).toBe('promotion-not-active');
+    await pool.query(
+      "UPDATE promotions SET starts_at = clock_timestamp() - interval '1 minute' WHERE uuid = $1",
+      [promotionUuid],
+    );
+    const created = await repository.create(randomUUID(), promotionUuid, 'person');
+    expect(created.kind).toBe('created');
+    if (created.kind !== 'created') throw new Error('No se creó el reclamo.');
+    expect(created.claim.status).toBe('PENDING');
+    await pool.query(
+      "UPDATE promotions SET ends_at = clock_timestamp() - interval '1 second' WHERE uuid = $1",
+      [promotionUuid],
+    );
+    expect(
+      (await repository.create(randomUUID(), promotionUuid, 'person')).kind,
+    ).toBe('promotion-not-active');
+  });
+
   it('respeta FIFO y la cuarentena, falla la espera al vencer y permite confirmar lo pendiente', async () => {
     const promotionUuid = randomUUID();
     await pool.query(
