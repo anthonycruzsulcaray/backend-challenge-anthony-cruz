@@ -9,7 +9,7 @@ describe('Promoción', () => {
 
   it('crea una promoción con capacidad positiva y un período de vigencia válido', () => {
     const promotion = Promotion.create({
-      id: 'promotion-1',
+      uuid: 'promotion-1',
       capacity: 10,
       startsAt,
       endsAt,
@@ -25,7 +25,7 @@ describe('Promoción', () => {
   it('rechaza una capacidad no positiva', () => {
     expect(() =>
       Promotion.create({
-        id: 'promotion-1',
+        uuid: 'promotion-1',
         capacity: 0,
         startsAt,
         endsAt,
@@ -37,22 +37,22 @@ describe('Promoción', () => {
   it('rechaza un período de vigencia inválido o invertido', () => {
     expect(() =>
       Promotion.create({
-        id: 'promotion-1',
+        uuid: 'promotion-1',
         capacity: 10,
         startsAt: endsAt,
         endsAt: startsAt,
         createdAt,
       }),
-    ).toThrow('Promotion end date must be after its start date.');
+    ).toThrow('La fecha de fin de la promoción debe ser posterior a la de inicio.');
 
     expect(() =>
       Promotion.create({
-        id: 'promotion-1',
+        uuid: 'promotion-1',
         capacity: 10,
         startsAt,
         endsAt: new Date('invalid'),
         createdAt,
       }),
-    ).toThrow('Promotion dates must be valid.');
+    ).toThrow('Las fechas de la promoción deben ser válidas.');
   });
 });

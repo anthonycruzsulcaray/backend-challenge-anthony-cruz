@@ -6,6 +6,7 @@ las capas `domain`, `application` e `infrastructure`.
 ## Estructura
 
 ```text
+migrations/             # Scripts de inicialización de PostgreSQL
 src/
 ├── domain/             # Entidades y reglas de negocio independientes
 ├── application/        # Casos de uso; orquestan el dominio
@@ -20,9 +21,9 @@ La dependencia fluye hacia adentro: `infrastructure` puede depender de
 de ninguna otra capa. Los casos de uso no deben importar NestJS ni detalles de
 transporte o persistencia.
 
-La API implementa actualmente `POST /promotions` para crear una promoción con
-capacidad y ventana de vigencia. Las otras funcionalidades del reto se
-implementarán por etapas.
+La API permite crear promociones, registrar reclamos y consultar su estado.
+Las confirmaciones y el procesamiento de vencimientos y cuarentenas se ejecutan
+en segundo plano.
 
 ## Ejecución local con Docker
 
@@ -104,7 +105,16 @@ Recrear los contenedores no elimina el volumen de PostgreSQL. Las variables
 `POSTGRES_DB`, `POSTGRES_USER` y `POSTGRES_PASSWORD`, así como los scripts de
 inicialización, solo configuran una base cuando el volumen está vacío. Cambiar
 esas variables no modifica las credenciales ni los datos de un volumen ya
-inicializado. `docker compose down -v` sí elimina el volumen y todos sus datos;
+inicializado. Compose monta `migrations/001_create_promotions.sql` y
+`migrations/002_create_claims.sql` para inicializar una base vacía. Cada archivo
+contiene la tabla, sus restricciones y sus índices; no se ejecutan de nuevo
+sobre un volumen existente.
+
+No hay un procedimiento automático de actualización para bases existentes.
+Antes de actualizar la API, deténla, respalda la base y revisa su esquema y
+datos. Aplicar los scripts de creación sobre tablas existentes no la actualiza.
+
+`docker compose down -v` sí elimina el volumen y todos sus datos;
 úsalo únicamente si quieres reiniciar la base desde cero:
 
 ```sh
@@ -116,7 +126,7 @@ La configuración PostgreSQL se carga desde `src/app.properties.ts` mediante
 `ConfigModule`. Para iniciar la API fuera de Docker, configura `POSTGRES_HOST`,
 `POSTGRES_PORT`, `POSTGRES_USER` y `POSTGRES_PASSWORD`; también puedes ajustar
 `POSTGRES_POOL_MAX`. El nombre de la base se define como constante
-`PROMOTIONS_DATABASE_NAME` y debe existir en PostgreSQL. Dentro de Compose, la
+`POSTGRES_DATABASE_NAMES.LIMITED_SLOTS` y debe existir en PostgreSQL. Dentro de Compose, la
 base inicializada es `limited_slots` y la API usa el host `postgres` y el
 puerto interno `5432`. La infraestructura mantiene un pool por nombre de base
 de datos y NestJS cierra todos los pools durante el apagado de la aplicación.
@@ -128,15 +138,78 @@ de datos y NestJS cierra todos los pools durante el apagado de la aplicación.
 ```json
 {
   "capacity": 500,
-  "startsAt": "2026-12-15T00:00:00Z",
-  "endsAt": "2026-12-16T00:00:00Z"
+  "starts_at": "2026-12-15T10:00:00-05:00",
+  "ends_at": "2026-12-16T10:00:00-05:00"
 }
 ```
 
-El endpoint no valida explícitamente la presencia ni el tipo de los campos;
-envía valores interpretables como fechas y que cumplan las reglas del dominio.
-La respuesta incluye el identificador, capacidad, vigencia y estado inicial
+La respuesta usa `promotionUuid` para el identificador de la promoción.
+Las fechas deben ser timestamps ISO 8601 válidos e incluir zona horaria:
+`Z` para UTC o un offset `±HH:MM`, como `-05:00`. La respuesta normaliza las
+fechas a UTC e incluye el identificador, capacidad, vigencia y estado inicial
 (`SCHEDULED`, `ACTIVE` o `EXPIRED`).
+
+Los cuerpos de promociones y reclamos se validan con Zod antes de ejecutar el
+caso de uso. Un cuerpo inválido devuelve `400` con los errores en `message`;
+las reglas de negocio de la promoción permanecen en el dominio.
+
+## Reclamos
+
+`POST /promotions/{promotion_uuid}/claims`
+
+```json
+{ "user_uuid": "persona-123" }
+```
+
+`user_uuid` identifica a la persona para esta
+integración; actualmente es una cadena no vacía
+de hasta 256 caracteres, sensible a mayúsculas y sin espacios externos. Solo
+se admite un reclamo por persona y promoción, incluso si termina en `FAILED`.
+Aunque el nombre indique UUID, todavía no se exige ese formato; la columna
+`user_uuid` conserva el tipo `VARCHAR(256)` para no rechazar datos existentes.
+El endpoint devuelve `201` con `claimUuid`, `promotionUuid`, `status` y `createdAt`,
+sin esperar la respuesta del proveedor. Una promoción inexistente devuelve
+`404`; una promoción fuera de vigencia o un reclamo duplicado devuelve `409`.
+`promotion_uuid` y `claim_uuid` deben tener formato UUID; las solicitudes con
+un formato inválido reciben `400`. Se eliminan los espacios externos antes de
+validar y usar el UUID; los espacios internos no son válidos. Un UUID válido
+que no corresponda a un registro almacenado recibe `404`.
+
+`GET /claims/{claim_uuid}` devuelve esos mismos campos y el estado actual:
+
+- `PENDING`: ocupa un cupo y espera confirmación del proveedor.
+- `WAITING`: está en lista de espera FIFO y no ocupa un cupo.
+- `CONFIRMED`: proveedor confirmó; el cupo sigue ocupado.
+- `FAILED`: proveedor rechazó o la promoción venció mientras esperaba.
+
+Los nombres `promotionUuid` y `claimUuid` reemplazan a `promotionId` y
+`claimId` en las respuestas; los clientes existentes deben actualizarse.
+Los campos de solicitud usan `snake_case`: `starts_at`, `ends_at` y
+`user_uuid` reemplazan a `startsAt`, `endsAt` y `userUuid`; los clientes deben
+actualizar sus solicitudes. Los nombres de las respuestas no cambian.
+
+Al vencer, no se aceptan nuevos reclamos y los que aún esperan aparecen como
+`FAILED`. El trabajador persiste la transición en segundo plano, también tras
+un reinicio. Las confirmaciones `PENDING` continúan. Un rechazo mantiene el
+cupo en cuarentena durante `QUARANTINE_SECONDS` (600 segundos por defecto);
+al terminar se reasigna al primer reclamo en espera solo si la promoción sigue
+vigente, o se libera. Los errores transitorios se reintentan con la misma
+referencia del reclamo. El proveedor local pierde sus registros al reiniciarse,
+por lo que no ofrece garantía de deduplicación a través de su propio reinicio.
+Aunque su contrato documenta `200` para confirmaciones, el proveedor local
+también puede devolver `200` con estado `REJECTED`; se utiliza el estado del
+cuerpo validado en ese caso.
+
+`CONFIRMATION_PROVIDER_URL` configura el proveedor: en Compose se usa
+`http://provider:9000`; fuera de Docker, usa la dirección alcanzable desde la
+API (por ejemplo, `http://localhost:9000` si el puerto está publicado).
+La cuarentena debe ser un número entero positivo de segundos.
+
+PostgreSQL serializa las asignaciones por promoción y mantiene la unicidad con
+una restricción. Los índices cubren la lista FIFO, reclamos pendientes,
+cuarentenas y vencimientos; su rendimiento con grandes volúmenes todavía debe
+medirse con datos y carga representativos. El esquema debe migrarse antes de
+desplegar la API; los scripts de inicialización no actualizan volúmenes existentes.
 
 ## Pruebas
 
@@ -146,3 +219,23 @@ npm run test:e2e
 npm run build
 npm run lint
 ```
+
+Las pruebas relacionadas con reclamos y su procesamiento ya están incluidas:
+
+- `test/unit/application/use-cases/process-claim-work.use-case.spec.ts`
+  verifica que los errores del proveedor mantengan el reclamo pendiente y
+  programen un reintento.
+- `test/claims.e2e-spec.ts` verifica la creación y consulta HTTP de reclamos,
+  la validación de solicitudes y UUID, la normalización de `user_uuid` y el
+  mapeo de errores en español.
+- `test/claims-postgres.e2e-spec.ts` verifica con PostgreSQL la unicidad,
+  la asignación concurrente sin sobreasignación, la lista FIFO, la cuarentena,
+  el vencimiento, la recuperación de reservas, la confirmación de pendientes y
+  el flujo HTTP completo con un proveedor simulado.
+
+Las pruebas e2e de PostgreSQL se ejecutan cuando se define
+`CLAIMS_TEST_POSTGRES_PORT` apuntando a una base de pruebas aislada llamada
+`limited_slots`, con usuario y contraseña de pruebas `claimtest`. Las pruebas
+crean y eliminan su propio esquema; no uses una base de producción.
+Opcionalmente, `CLAIMS_TEST_PROVIDER_URL` habilita también la prueba con un
+proveedor real aislado; dicha prueba crea una confirmación en ese proveedor.

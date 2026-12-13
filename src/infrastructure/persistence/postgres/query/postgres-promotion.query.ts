@@ -9,20 +9,22 @@ export class PostgresPromotionQuery {
   private readonly connection: Pool;
 
   constructor(postgresConfig: PostgresConfig) {
-    this.connection = postgresConfig.conn(POSTGRES_DATABASE_NAMES.LIMITED_SLOTS);
+    this.connection = postgresConfig.conn(
+      POSTGRES_DATABASE_NAMES.LIMITED_SLOTS,
+    );
   }
 
   async insert(promotion: PostgresPromotionEntity): Promise<void> {
     await this.connection.query(
       `INSERT INTO promotions (
-        id,
+        uuid,
         capacity,
         starts_at,
         ends_at,
         created_at
       ) VALUES ($1, $2, $3, $4, $5)`,
       [
-        promotion.id,
+        promotion.uuid,
         promotion.capacity,
         promotion.starts_at,
         promotion.ends_at,

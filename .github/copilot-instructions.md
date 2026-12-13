@@ -34,7 +34,7 @@ infraestructura.
 Los cuerpos de las solicitudes REST deben tener su tipo o interfaz en
 `src/infrastructure/http/dtos/` e importarse desde el controlador; no declares
 la estructura del body inline ni uses entidades de dominio como contratos HTTP.
-Estos DTOs pueden ser tipos simples sin validación en tiempo de ejecución.
+Los tipos por sí solos no sustituyen la validación en tiempo de ejecución.
 Todos los módulos NestJS propios de la aplicación deben pertenecer a
 `src/infrastructure`; todos los módulos funcionales y de integración deben
 ubicarse en `src/infrastructure/modules/`. `src/infrastructure/app.module.ts`
@@ -45,6 +45,60 @@ actualiza sus imports y referencias en los módulos consumidores.
 Dentro de cada funcionalidad del dominio, ubica las entidades en `entity/`,
 los errores de dominio en `errors/` y los contratos de repositorio en
 `repositories/`.
+Todo objeto tipado que represente un parámetro compuesto, una solicitud o una
+respuesta de un contrato del dominio, incluidos repositorios y proveedores,
+debe definirse en `src/domain/<feature>/entity/` e importarse desde el contrato;
+no declares esos objetos dentro de `repositories/`. Los parámetros primitivos
+no requieren una entidad. Esta regla no aplica a los DTO de solicitudes HTTP,
+que permanecen en `src/infrastructure/http/dtos/` y no deben sustituirse por
+entidades de dominio.
+
+## Persistencia PostgreSQL
+
+- Ubica las sentencias SQL y su ejecución en
+  `src/infrastructure/persistence/postgres/query/`; no declares ni ejecutes SQL
+  directamente en `src/infrastructure/repository/`, incluidos los comandos
+  transaccionales.
+- Los repositorios de infraestructura inyectan y delegan en las clases de
+  consulta, como `PostgresPromotionRepository` con `PostgresPromotionQuery`.
+  El armado de parámetros y entidades, el mapeo de resultados y la orquestación
+  de operaciones y transacciones corresponden al repositorio, no a las clases
+  de consulta.
+- Mantén las consultas parametrizadas y usa el mismo cliente durante toda
+  operación transaccional, conservando sus límites de atomicidad.
+
+## Controladores y validación HTTP
+
+- Agrupa en un mismo controlador los endpoints que pertenecen al mismo recurso
+  principal, incluidos sus recursos anidados. Por ejemplo, las rutas
+  `promotions` y `promotions/:promotion_uuid/claims` pertenecen al controlador de
+  promociones; no crees otro controlador solo por añadir un recurso anidado.
+- Usa `snake_case` para los nombres de campos de las solicitudes HTTP propias:
+  parámetros de ruta, parámetros de consulta y propiedades del cuerpo. Por
+  ejemplo, `promotion_uuid` y `user_uuid`. Conserva `lowerCamelCase` para los
+  identificadores internos y transforma los nombres en el límite HTTP; respeta
+  los nombres exigidos por estándares y contratos externos.
+- Valida en tiempo de ejecución todas las entradas HTTP antes de invocar los
+  casos de uso: parámetros de ruta, consulta, cuerpo y cualquier otra entrada
+  utilizada. Aplica obligatoriedad, tipo, contenido no vacío, formato y límites
+  según el contrato de cada campo; valida también la estructura del cuerpo.
+- Para un identificador UUID recibido como parámetro o campo obligatorio,
+  comprueba al menos que sea una cadena no vacía y esté presente. Exige además
+  el formato UUID cuando el contrato del endpoint lo requiera; no lo supongas
+  únicamente por el nombre del campo.
+- Reutiliza los mecanismos de validación existentes en infraestructura, responde
+  con un error HTTP apropiado ante entradas inválidas y cubre los casos válidos
+  e inválidos con pruebas. Mantén las reglas de negocio en el dominio.
+- Redacta en español los mensajes de validación y de errores controlados o
+  mapeados de toda la aplicación, incluidos los errores internos de
+  configuración e integración y los que se devuelvan al cliente. Esto incluye
+  los mensajes predeterminados de las bibliotecas de validación y los errores
+  de dominio expuestos mediante HTTP. Conserva los nombres de campos, códigos y
+  demás identificadores técnicos de sus contratos; verifica con pruebas los
+  mensajes expuestos mediante HTTP.
+- Redacta también en español los mensajes de log definidos por la aplicación.
+  Conserva sin alteraciones los datos técnicos necesarios para diagnosticar
+  errores, como códigos, nombres de campos y trazas de pila.
 
 ## Convenciones
 
@@ -56,7 +110,8 @@ los errores de dominio en `errors/` y los contratos de repositorio en
   técnicos del código.
 - Usa `lowerCamelCase` para variables, parámetros, propiedades, funciones y
   métodos. La primera palabra empieza con minúscula y las siguientes con
-  mayúscula. Ejemplos: `filmName`, `findFilmById()`, `createdAt`.
+  mayúscula. Ejemplos: `filmName`, `findFilmById()`, `createdAt`. Los nombres
+  de campos del contrato de solicitud HTTP siguen la regla `snake_case` anterior.
 - Usa `UpperCamelCase` para clases, interfaces, tipos, enumeraciones y
   constructores. Todas las palabras empiezan con mayúscula. Ejemplos:
   `FilmService`, `CreateFilmDto`, `FilmStatus`.
@@ -146,6 +201,12 @@ No asumas que el ID del contenedor guardado en la memoria sigue vigente.
 ## Flujo de trabajo y verificación
 
 Sigue estos pasos en orden:
+
+Las validaciones locales rutinarias (`npm test`, `npm run test:e2e`,
+`npm run build` y `npm run lint`) pueden ejecutarse sin pedir permiso.
+El proyecto usa Vitest, según los scripts de `package.json`; escribe y ejecuta
+las pruebas con Vitest (`vi.fn`, `vi.mock`, etc.), no con Jest (`jest.fn`,
+`jest.mock`).
 
 1. Antes de agregar reglas de negocio, consulta la descripción del reto, la
    documentación disponible del proveedor y el código existente. No supongas

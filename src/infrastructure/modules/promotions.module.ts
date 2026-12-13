@@ -6,9 +6,10 @@ import {
 } from '../../domain/promotion/repository/promotion.repository.ts';
 import { PostgresModule } from './postgres.module.ts';
 import { PromotionsController } from '../http/controllers/promotions.controller.ts';
+import { ClaimsModule } from './claims.module.ts';
 
 @Module({
-  imports: [PostgresModule],
+  imports: [PostgresModule, ClaimsModule],
   controllers: [PromotionsController],
   providers: [
     {

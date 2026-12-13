@@ -20,7 +20,7 @@ describe('Caso de uso: crear promoción', () => {
       endsAt: new Date('2026-01-03T00:00:00.000Z'),
     });
 
-    expect(promotion.id).toBe('promotion-1');
+    expect(promotion.uuid).toBe('promotion-1');
     expect(promotion.capacity).toBe(25);
     expect(save).toHaveBeenCalledWith(promotion);
   });

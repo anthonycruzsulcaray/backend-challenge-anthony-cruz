@@ -3,7 +3,7 @@ import { InvalidPromotionError } from '../errors/invalid-promotion.error.ts';
 export type PromotionStatus = 'SCHEDULED' | 'ACTIVE' | 'EXPIRED';
 
 export interface PromotionProperties {
-  id: string;
+  uuid: string;
   capacity: number;
   startsAt: Date;
   endsAt: Date;
@@ -12,7 +12,7 @@ export interface PromotionProperties {
 
 export class Promotion {
   private constructor(
-    readonly id: string,
+    readonly uuid: string,
     readonly capacity: number,
     readonly startsAt: Date,
     readonly endsAt: Date,
@@ -20,8 +20,10 @@ export class Promotion {
   ) {}
 
   static create(properties: PromotionProperties): Promotion {
-    if (properties.id.trim().length === 0) {
-      throw new InvalidPromotionError('Promotion id is required.');
+    if (properties.uuid.trim().length === 0) {
+      throw new InvalidPromotionError(
+        'El identificador de la promoción es obligatorio.',
+      );
     }
 
     if (
@@ -29,7 +31,7 @@ export class Promotion {
       properties.capacity <= 0
     ) {
       throw new InvalidPromotionError(
-        'Promotion capacity must be a positive integer.',
+        'La capacidad de la promoción debe ser un entero positivo.',
       );
     }
 
@@ -39,23 +41,25 @@ export class Promotion {
       properties.createdAt,
     ];
     if (dates.some((date) => Number.isNaN(date.getTime()))) {
-      throw new InvalidPromotionError('Promotion dates must be valid.');
+      throw new InvalidPromotionError(
+        'Las fechas de la promoción deben ser válidas.',
+      );
     }
 
     if (properties.startsAt >= properties.endsAt) {
       throw new InvalidPromotionError(
-        'Promotion end date must be after its start date.',
+        'La fecha de fin de la promoción debe ser posterior a la de inicio.',
       );
     }
 
     if (properties.endsAt <= properties.createdAt) {
       throw new InvalidPromotionError(
-        'Promotion end date must be in the future.',
+        'La fecha de fin de la promoción debe ser futura.',
       );
     }
 
     return new Promotion(
-      properties.id,
+      properties.uuid,
       properties.capacity,
       new Date(properties.startsAt),
       new Date(properties.endsAt),

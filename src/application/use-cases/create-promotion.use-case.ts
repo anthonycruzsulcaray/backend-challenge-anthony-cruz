@@ -11,14 +11,14 @@ export interface CreatePromotionInput {
 export class CreatePromotionUseCase {
   constructor(
     private readonly promotionRepository: PromotionRepository,
-    private readonly generateId: () => string = randomUUID,
+    private readonly generateUuid: () => string = randomUUID,
     private readonly getCurrentTime: () => Date = () => new Date(),
   ) {}
 
   async execute(input: CreatePromotionInput): Promise<Promotion> {
     const promotion = Promotion.create({
       ...input,
-      id: this.generateId(),
+      uuid: this.generateUuid(),
       createdAt: this.getCurrentTime(),
     });
 

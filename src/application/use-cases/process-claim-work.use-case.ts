@@ -1,0 +1,32 @@
+import type { ClaimWorkRepository } from '../../domain/claim/repositories/claim-work.repository.ts';
+import type { ConfirmationProvider } from '../../domain/claim/repositories/confirmation-provider.ts';
+
+export class ProcessClaimWorkUseCase {
+  constructor(
+    private readonly workRepository: ClaimWorkRepository,
+    private readonly confirmationProvider: ConfirmationProvider,
+    private readonly quarantineSeconds: number,
+  ) {}
+
+  async execute(): Promise<boolean> {
+    const maintained = await this.workRepository.maintain();
+    const work = await this.workRepository.reserve();
+    if (!work) {
+      return maintained;
+    }
+
+    let status: 'CONFIRMED' | 'REJECTED';
+    try {
+      status = await this.confirmationProvider.confirm({
+        claimUuid: work.claimUuid,
+        promotionUuid: work.promotionUuid,
+        userUuid: work.userUuid,
+      });
+    } catch (error) {
+      await this.workRepository.retry(work);
+      throw error;
+    }
+    await this.workRepository.complete(work, status, this.quarantineSeconds);
+    return true;
+  }
+}

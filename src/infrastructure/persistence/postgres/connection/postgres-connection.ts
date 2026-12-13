@@ -15,7 +15,9 @@ export class PostgresConfig implements OnModuleDestroy {
   conn(database?: string): Pool {
     const databaseName = database ?? this.configParameters.database;
     if (!databaseName) {
-      throw new Error('A PostgreSQL database name must be configured');
+      throw new Error(
+        'Debe configurarse el nombre de la base de datos de PostgreSQL.',
+      );
     }
 
     const existingConnection = this.connections.get(databaseName);

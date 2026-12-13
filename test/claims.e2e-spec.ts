@@ -1,0 +1,166 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { CLAIM_REPOSITORY } from '../src/domain/claim/repositories/claim.repository.ts';
+import { AppModule } from '../src/infrastructure/app.module.ts';
+import { ClaimWorker } from '../src/infrastructure/provider/claim-worker.ts';
+
+describe('Controlador de reclamos (e2e)', () => {
+  const promotionUuid = 'c594673e-faa2-4c87-94f8-a207b827a999';
+  const claimUuid = '7c4219c9-a0d3-4f13-8b79-f14f090c6970';
+  const repository = { create: vi.fn(), find: vi.fn() };
+  let app: INestApplication;
+
+  beforeEach(async () => {
+    vi.resetAllMocks();
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(CLAIM_REPOSITORY)
+      .useValue(repository)
+      .overrideProvider(ClaimWorker)
+      .useValue({})
+      .compile();
+    app = module.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('crea y consulta un reclamo sin esperar al proveedor', async () => {
+    const claim = {
+      uuid: claimUuid,
+      promotionUuid,
+      userUuid: 'person-1',
+      status: 'PENDING',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+    };
+    repository.create.mockResolvedValue({ kind: 'created', claim });
+    repository.find.mockResolvedValue(claim);
+
+    await request(app.getHttpServer())
+      .post(`/promotions/%20${promotionUuid}%20/claims`)
+      .send({ user_uuid: 'person-1' })
+      .expect(201)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({
+          claimUuid,
+          promotionUuid,
+          status: 'PENDING',
+        });
+        expect(body).not.toHaveProperty('claimId');
+        expect(body).not.toHaveProperty('promotionId');
+      });
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.any(String),
+      promotionUuid,
+      'person-1',
+    );
+    await request(app.getHttpServer())
+      .get(`/claims/%20${claimUuid}%20`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({
+          claimUuid,
+          promotionUuid,
+          status: 'PENDING',
+        });
+      });
+    expect(repository.find).toHaveBeenCalledWith(claimUuid);
+  });
+
+  it('rechaza solicitudes inválidas sin consultar el repositorio', async () => {
+    await request(app.getHttpServer())
+      .post(`/promotions/${promotionUuid}/claims`)
+      .send({ user_uuid: ' ' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/promotions/${promotionUuid}/claims`)
+      .send({ userId: 'person-1' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/promotions/${promotionUuid}/claims`)
+      .send({ userUuid: 'person-1' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/promotions/${promotionUuid}/claims`)
+      .send({ user_uuid: 42 })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/promotions/${promotionUuid}/claims`)
+      .send([])
+      .expect(400);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('rechaza UUID de ruta inválidos sin consultar el repositorio', async () => {
+    await request(app.getHttpServer())
+      .post('/promotions/identificador/claims')
+      .send({ user_uuid: 'person-1' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .get('/claims/identificador')
+      .expect(400)
+      .expect(({ body }) => {
+        expect(body.message).toEqual(['Debe ser un UUID válido.']);
+      });
+    expect(repository.create).not.toHaveBeenCalled();
+    expect(repository.find).not.toHaveBeenCalled();
+  });
+
+  it('valida la longitud original y elimina espacios externos del usuario', async () => {
+    await request(app.getHttpServer())
+      .post(`/promotions/${promotionUuid}/claims`)
+      .send({ user_uuid: ` ${'a'.repeat(256)}` })
+      .expect(400)
+      .expect(({ body }) => {
+        expect(body.message).toEqual([expect.stringContaining('user_uuid:')]);
+      });
+    expect(repository.create).not.toHaveBeenCalled();
+
+    repository.create.mockResolvedValue({
+      kind: 'created',
+      claim: {
+        uuid: claimUuid,
+        promotionUuid,
+        status: 'PENDING',
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      },
+    });
+    await request(app.getHttpServer())
+      .post(`/promotions/${promotionUuid}/claims`)
+      .send({ user_uuid: '  person-1  ' })
+      .expect(201);
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.any(String),
+      promotionUuid,
+      'person-1',
+    );
+  });
+
+  it.each([
+    ['promotion-not-found', 404, 'La promoción no existe.'],
+    ['promotion-not-active', 409, 'La promoción no está vigente.'],
+    ['duplicate', 409, 'El usuario ya reclamó esta promoción.'],
+  ])('devuelve el error HTTP para %s', async (kind, status, message) => {
+    repository.create.mockResolvedValue({ kind });
+    await request(app.getHttpServer())
+      .post(`/promotions/${promotionUuid}/claims`)
+      .send({ user_uuid: 'person-1' })
+      .expect(status)
+      .expect(({ body }) => {
+        expect(body.message).toBe(message);
+      });
+  });
+
+  it('informa en español cuando el reclamo no existe', async () => {
+    repository.find.mockResolvedValue(null);
+    await request(app.getHttpServer())
+      .get(`/claims/${claimUuid}`)
+      .expect(404)
+      .expect(({ body }) => {
+        expect(body.message).toBe('El reclamo no existe.');
+      });
+  });
+});

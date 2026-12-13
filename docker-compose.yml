@@ -9,10 +9,12 @@ services:
         condition: service_started
     environment:
       POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5434
+      POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:-acruzsu}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-12345}
       POSTGRES_POOL_MAX: ${POSTGRES_POOL_MAX:-10}
+      CONFIRMATION_PROVIDER_URL: ${CONFIRMATION_PROVIDER_URL:-http://provider:9000}
+      QUARANTINE_SECONDS: ${QUARANTINE_SECONDS:-600}
       PORT: ${PORT:-3000}
     ports:
       - '${PORT:-3000}:${PORT:-3000}'
@@ -32,7 +34,8 @@ services:
       retries: 10
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./src/infrastructure/persistence/postgres/migrations/001_create_promotions.sql:/docker-entrypoint-initdb.d/001_create_promotions.sql:ro
+      - ./migrations/001_create_promotions.sql:/docker-entrypoint-initdb.d/001_create_promotions.sql:ro
+      - ./migrations/002_create_claims.sql:/docker-entrypoint-initdb.d/002_create_claims.sql:ro
 
   provider:
     image: cupos-provider:1.0

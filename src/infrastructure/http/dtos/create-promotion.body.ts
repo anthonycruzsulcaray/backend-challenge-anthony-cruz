@@ -1,5 +1,5 @@
 export type CreatePromotionBody = {
   capacity: number;
-  startsAt: string;
-  endsAt: string;
+  starts_at: string;
+  ends_at: string;
 };

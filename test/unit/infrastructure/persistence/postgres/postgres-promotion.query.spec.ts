@@ -32,7 +32,7 @@ describe('Consulta PostgreSQL de promociones', () => {
 
     try {
       await promotionQuery.insert({
-        id: 'promotion-id',
+        uuid: 'promotion-uuid',
         capacity: 25,
         starts_at: startsAt,
         ends_at: endsAt,
@@ -44,7 +44,7 @@ describe('Consulta PostgreSQL de promociones', () => {
       );
       expect(poolQuery).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO promotions'),
-        ['promotion-id', 25, startsAt, endsAt, createdAt],
+        ['promotion-uuid', 25, startsAt, endsAt, createdAt],
       );
     } finally {
       await postgresConfig.onModuleDestroy();
