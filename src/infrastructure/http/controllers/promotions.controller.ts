@@ -16,6 +16,11 @@ import { GetPromotionReportUseCase } from '../../../application/use-cases/get-pr
 import { InvalidPromotionError } from '../../../domain/promotion/errors/invalid-promotion.error.ts';
 import type { CreateClaimBody } from '../dtos/create-claim.body.ts';
 import type { CreatePromotionBody } from '../dtos/create-promotion.body.ts';
+import type {
+  ClaimResponse,
+  CreatePromotionResponse,
+  PromotionReportResponse,
+} from '../dtos/responses.ts';
 import { createClaimSchema } from '../validation/create-claim.schema.ts';
 import { createPromotionSchema } from '../validation/create-promotion.schema.ts';
 import { uuidSchema } from '../validation/uuid.schema.ts';
@@ -34,7 +39,7 @@ export class PromotionsController {
   async createPromotion(
     @Body(new ZodValidationPipe(createPromotionSchema))
     body: CreatePromotionBody,
-  ) {
+  ): Promise<CreatePromotionResponse> {
     try {
       const input = {
         capacity: body.capacity,
@@ -43,11 +48,11 @@ export class PromotionsController {
       };
       const promotion = await this.createPromotionUseCase.execute(input);
       return {
-        promotionUuid: promotion.uuid,
+        promotion_uuid: promotion.uuid,
         capacity: promotion.capacity,
-        startsAt: promotion.startsAt.toISOString(),
-        endsAt: promotion.endsAt.toISOString(),
-        createdAt: promotion.createdAt.toISOString(),
+        starts_at: promotion.startsAt.toISOString(),
+        ends_at: promotion.endsAt.toISOString(),
+        created_at: promotion.createdAt.toISOString(),
         status: promotion.getStatus(new Date()),
       };
     } catch (error) {
@@ -63,12 +68,19 @@ export class PromotionsController {
   async getReport(
     @Param('promotion_uuid', new ZodValidationPipe(uuidSchema))
     promotionUuid: string,
-  ) {
+  ): Promise<PromotionReportResponse> {
     const report = await this.getPromotionReportUseCase.execute(promotionUuid);
     if (!report) {
       throw new NotFoundException('La promoción no existe.');
     }
-    return report;
+    return {
+      promotion_uuid: report.promotionUuid,
+      confirmed: report.confirmed,
+      pending: report.pending,
+      waiting: report.waiting,
+      failed: report.failed,
+      quarantined: report.quarantined,
+    };
   }
 
   @Post(':promotion_uuid/claims')
@@ -76,7 +88,7 @@ export class PromotionsController {
     @Param('promotion_uuid', new ZodValidationPipe(uuidSchema))
     promotionUuid: string,
     @Body(new ZodValidationPipe(createClaimSchema)) body: CreateClaimBody,
-  ) {
+  ): Promise<ClaimResponse> {
     const result = await this.createClaimUseCase.execute(
       promotionUuid,
       body.user_uuid,
@@ -90,10 +102,10 @@ export class PromotionsController {
         throw new ConflictException('El usuario ya reclamó esta promoción.');
       case 'created':
         return {
-          claimUuid: result.claim.uuid,
-          promotionUuid: result.claim.promotionUuid,
+          claim_uuid: result.claim.uuid,
+          promotion_uuid: result.claim.promotionUuid,
           status: result.claim.status,
-          createdAt: result.claim.createdAt.toISOString(),
+          created_at: result.claim.createdAt.toISOString(),
         };
     }
   }

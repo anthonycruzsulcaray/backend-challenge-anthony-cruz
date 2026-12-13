@@ -27,7 +27,7 @@ const promotionResponse = await fetch(`${baseUrl}/promotions`, {
 if (!promotionResponse.ok) {
   throw new Error(`No se pudo crear la promoción: HTTP ${promotionResponse.status}.`);
 }
-const { promotionUuid } = await promotionResponse.json();
+const { promotion_uuid } = await promotionResponse.json();
 const start = performance.now();
 const pending = [];
 const latencies = [];
@@ -55,7 +55,7 @@ for (let index = 0; index < totalRequests; index++) {
   sent++;
   maxObservedInFlight = Math.max(maxObservedInFlight, inFlight);
   pending.push(
-    fetch(`${baseUrl}/promotions/${promotionUuid}/claims`, {
+    fetch(`${baseUrl}/promotions/${promotion_uuid}/claims`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ user_uuid: `prueba-carga-${index}` }),

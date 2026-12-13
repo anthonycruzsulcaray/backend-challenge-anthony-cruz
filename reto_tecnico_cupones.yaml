@@ -23,11 +23,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Promotion' }
               example:
-                promotionUuid: c594673e-faa2-4c87-94f8-a207b827a999
+                promotion_uuid: c594673e-faa2-4c87-94f8-a207b827a999
                 capacity: 500
-                startsAt: '2030-01-01T15:00:00.000Z'
-                endsAt: '2030-01-02T15:00:00.000Z'
-                createdAt: '2029-12-01T15:00:00.000Z'
+                starts_at: '2030-01-01T15:00:00.000Z'
+                ends_at: '2030-01-02T15:00:00.000Z'
+                created_at: '2029-12-01T15:00:00.000Z'
                 status: SCHEDULED
         '400': &badRequest
           description: Solicitud inválida.
@@ -57,10 +57,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Claim' }
               example:
-                claimUuid: 7c4219c9-a0d3-4f13-8b79-f14f090c6970
-                promotionUuid: c594673e-faa2-4c87-94f8-a207b827a999
+                claim_uuid: 7c4219c9-a0d3-4f13-8b79-f14f090c6970
+                promotion_uuid: c594673e-faa2-4c87-94f8-a207b827a999
                 status: PENDING
-                createdAt: '2030-01-01T15:00:00.000Z'
+                created_at: '2030-01-01T15:00:00.000Z'
         '400': *badRequest
         '404': &notFound
           description: El recurso no existe.
@@ -106,7 +106,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PromotionReport' }
               example:
-                promotionUuid: c594673e-faa2-4c87-94f8-a207b827a999
+                promotion_uuid: c594673e-faa2-4c87-94f8-a207b827a999
                 confirmed: 1
                 pending: 2
                 waiting: 3
@@ -125,13 +125,13 @@ components:
         ends_at: { type: string, format: date-time, description: Posterior a starts_at y a la creación. }
     Promotion:
       type: object
-      required: [promotionUuid, capacity, startsAt, endsAt, createdAt, status]
+      required: [promotion_uuid, capacity, starts_at, ends_at, created_at, status]
       properties:
-        promotionUuid: { type: string, format: uuid }
+        promotion_uuid: { type: string, format: uuid }
         capacity: { type: integer, minimum: 1 }
-        startsAt: { type: string, format: date-time }
-        endsAt: { type: string, format: date-time }
-        createdAt: { type: string, format: date-time }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
         status: { type: string, enum: [SCHEDULED, ACTIVE, EXPIRED] }
     CreateClaim:
       type: object
@@ -145,17 +145,17 @@ components:
           description: Identificador no vacío; no se exige formato UUID.
     Claim:
       type: object
-      required: [claimUuid, promotionUuid, status, createdAt]
+      required: [claim_uuid, promotion_uuid, status, created_at]
       properties:
-        claimUuid: { type: string, format: uuid }
-        promotionUuid: { type: string, format: uuid }
+        claim_uuid: { type: string, format: uuid }
+        promotion_uuid: { type: string, format: uuid }
         status: { type: string, enum: [PENDING, WAITING, CONFIRMED, FAILED] }
-        createdAt: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
     PromotionReport:
       type: object
-      required: [promotionUuid, confirmed, pending, waiting, failed, quarantined]
+      required: [promotion_uuid, confirmed, pending, waiting, failed, quarantined]
       properties:
-        promotionUuid: { type: string, format: uuid }
+        promotion_uuid: { type: string, format: uuid }
         confirmed: { type: integer, minimum: 0 }
         pending: { type: integer, minimum: 0 }
         waiting: { type: integer, minimum: 0 }

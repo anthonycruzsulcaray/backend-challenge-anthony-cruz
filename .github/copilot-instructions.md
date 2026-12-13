@@ -73,11 +73,14 @@ entidades de dominio.
   principal, incluidos sus recursos anidados. Por ejemplo, las rutas
   `promotions` y `promotions/:promotion_uuid/claims` pertenecen al controlador de
   promociones; no crees otro controlador solo por añadir un recurso anidado.
-- Usa `snake_case` para los nombres de campos de las solicitudes HTTP propias:
-  parámetros de ruta, parámetros de consulta y propiedades del cuerpo. Por
-  ejemplo, `promotion_uuid` y `user_uuid`. Conserva `lowerCamelCase` para los
-  identificadores internos y transforma los nombres en el límite HTTP; respeta
-  los nombres exigidos por estándares y contratos externos.
+- Usa `snake_case` para los nombres de campos de las solicitudes y respuestas
+  HTTP propias: parámetros de ruta, parámetros de consulta y propiedades de
+  cuerpo y respuesta. Por ejemplo, `promotion_uuid`, `user_uuid` y `created_at`.
+  Conserva `lowerCamelCase` para los identificadores y propiedades internos de
+  TypeScript, y mapea los nombres en el límite HTTP. PostgreSQL conserva
+  `snake_case` para sus columnas; los repositorios mapean sus resultados a los
+  tipos internos. Respeta los nombres exigidos por estándares y contratos
+  externos.
 - Valida en tiempo de ejecución todas las entradas HTTP antes de invocar los
   casos de uso: parámetros de ruta, consulta, cuerpo y cualquier otra entrada
   utilizada. Aplica obligatoriedad, tipo, contenido no vacío, formato y límites
@@ -111,7 +114,8 @@ entidades de dominio.
 - Usa `lowerCamelCase` para variables, parámetros, propiedades, funciones y
   métodos. La primera palabra empieza con minúscula y las siguientes con
   mayúscula. Ejemplos: `filmName`, `findFilmById()`, `createdAt`. Los nombres
-  de campos del contrato de solicitud HTTP siguen la regla `snake_case` anterior.
+  de campos de solicitudes y respuestas HTTP siguen la regla `snake_case`
+  anterior; las columnas PostgreSQL también conservan `snake_case`.
 - Usa `UpperCamelCase` para clases, interfaces, tipos, enumeraciones y
   constructores. Todas las palabras empiezan con mayúscula. Ejemplos:
   `FilmService`, `CreateFilmDto`, `FilmStatus`.

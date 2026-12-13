@@ -55,7 +55,7 @@ describe('Controlador de promociones (e2e)', () => {
       '/promotions/{promotion_uuid}/report',
     ]);
     expect(document.components.schemas.PromotionReport.required).toEqual([
-      'promotionUuid',
+      'promotion_uuid',
       'confirmed',
       'pending',
       'waiting',
@@ -99,11 +99,11 @@ describe('Controlador de promociones (e2e)', () => {
 
     expect(response.body).toMatchObject({
       capacity: 50,
-      startsAt,
-      endsAt,
+      starts_at: startsAt,
+      ends_at: endsAt,
       status: 'SCHEDULED',
     });
-    expect(response.body.promotionUuid).toEqual(expect.any(String));
+    expect(response.body.promotion_uuid).toEqual(expect.any(String));
     expect(response.body).not.toHaveProperty('promotionId');
     expect(savedPromotions).toHaveLength(1);
   });
@@ -121,8 +121,8 @@ describe('Controlador de promociones (e2e)', () => {
       .send({ capacity: 50, starts_at: startsAt, ends_at: endsAt })
       .expect(201);
 
-    expect(response.body.startsAt).toBe(new Date(startsAt).toISOString());
-    expect(response.body.endsAt).toBe(new Date(endsAt).toISOString());
+    expect(response.body.starts_at).toBe(new Date(startsAt).toISOString());
+    expect(response.body.ends_at).toBe(new Date(endsAt).toISOString());
   });
 
   it('rechaza fechas sin zona horaria explícita', async () => {
@@ -219,9 +219,9 @@ describe('Controlador de promociones (e2e)', () => {
   });
 
   it('consulta el reporte usando el UUID normalizado', async () => {
-    const promotionUuid = 'c594673e-faa2-4c87-94f8-a207b827a999';
+    const promotion_uuid = 'c594673e-faa2-4c87-94f8-a207b827a999';
     const report = {
-      promotionUuid,
+      promotionUuid: promotion_uuid,
       confirmed: 1,
       pending: 2,
       waiting: 3,
@@ -230,10 +230,19 @@ describe('Controlador de promociones (e2e)', () => {
     };
     reportRepository.findReport.mockResolvedValue(report);
     await request(app.getHttpServer())
-      .get(`/promotions/%20${promotionUuid}%20/report`)
+      .get(`/promotions/%20${promotion_uuid}%20/report`)
       .expect(200)
-      .expect(({ body }) => expect(body).toEqual(report));
-    expect(reportRepository.findReport).toHaveBeenCalledWith(promotionUuid);
+      .expect(({ body }) =>
+        expect(body).toEqual({
+          promotion_uuid: promotion_uuid,
+          confirmed: report.confirmed,
+          pending: report.pending,
+          waiting: report.waiting,
+          failed: report.failed,
+          quarantined: report.quarantined,
+        }),
+      );
+    expect(reportRepository.findReport).toHaveBeenCalledWith(promotion_uuid);
   });
 
   it('valida el UUID del reporte y responde en español si la promoción no existe', async () => {

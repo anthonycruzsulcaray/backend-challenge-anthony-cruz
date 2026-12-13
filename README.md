@@ -1,7 +1,15 @@
 # Backend challenge
 
-Backend en NestJS para el reto de cupos limitados, organizado exclusivamente en
-las capas `domain`, `application` e `infrastructure`.
+Backend en NestJS para el reto de cupos limitados, usando arquitectura **Clean Architecture** organizado exclusivamente en las capas `domain`, `application` e `infrastructure`.
+La API permite crear promociones, consultar su reporte, registrar reclamos y
+consultar su estado.
+Las confirmaciones y el procesamiento de vencimientos y cuarentenas se ejecutan
+en segundo plano.
+Se eligió PostgreSQL como única fuente de verdad: los bloqueos por promoción,
+la restricción de unicidad y las transacciones protegen los cupos y la cola
+frente a concurrencia y reinicios.
+Se utilizó IA como apoyo para analizar requisitos, implementar cambios y preparar
+pruebas; las verificaciones y sus limitaciones se indican a continuación.
 
 ## Estructura
 
@@ -21,20 +29,26 @@ La dependencia fluye hacia adentro: `infrastructure` puede depender de
 de ninguna otra capa. Los casos de uso no deben importar NestJS ni detalles de
 transporte o persistencia.
 
-La API permite crear promociones, consultar su reporte, registrar reclamos y
-consultar su estado.
-Las confirmaciones y el procesamiento de vencimientos y cuarentenas se ejecutan
-en segundo plano.
+## Convenciones de nombres
 
-Se eligió PostgreSQL como única fuente de verdad: los bloqueos por promoción,
-la restricción de unicidad y las transacciones protegen los cupos y la cola
-frente a concurrencia y reinicios. Se descartó añadir Redis u otra base para
-evitar coordinación entre almacenes. Se asume que el proveedor identifica cada
-solicitud por el UUID del reclamo; su sandbox no conserva sus propias
-confirmaciones al reiniciarse.
+El código TypeScript interno usa `lowerCamelCase` para variables, parámetros y
+propiedades, por ejemplo `createdAt` y `promotionUuid`. Los cuerpos y las
+respuestas exitosas de la API HTTP usan `snake_case`, como `created_at` y
+`promotion_uuid`. PostgreSQL también usa `snake_case` para nombres de columnas.
+Los controladores y repositorios mapean esos formatos en los límites HTTP y de
+persistencia. Los errores HTTP mantienen el formato predeterminado de NestJS,
+incluido `statusCode`.
 
-Se utilizó IA como apoyo para analizar requisitos, implementar cambios y preparar
-pruebas; las verificaciones y sus limitaciones se indican a continuación.
+## Por qué se eligió Clean Architecture
+
+Se eligió **Clean Architecture** para separar las reglas de negocio de los
+detalles técnicos. `domain` contiene las reglas de cupos y reclamos,
+`application` coordina los casos de uso y `infrastructure` implementa HTTP,
+PostgreSQL y el proveedor externo.
+
+Esto permite aislar cambios, facilitar las pruebas y reemplazar o evolucionar
+tecnologías sin modificar la lógica principal. La dirección de las dependencias
+es siempre hacia el dominio.
 
 ## Ejecución local con Docker
 
@@ -189,7 +203,8 @@ de datos y NestJS cierra todos los pools durante el apagado de la aplicación.
 }
 ```
 
-La respuesta usa `promotionUuid` para el identificador de la promoción.
+La respuesta usa `promotion_uuid` para el identificador de la promoción, y
+`starts_at`, `ends_at` y `created_at` para sus fechas.
 Las fechas deben ser timestamps ISO 8601 válidos e incluir zona horaria:
 `Z` para UTC o un offset `±HH:MM`, como `-05:00`. La respuesta normaliza las
 fechas a UTC e incluye el identificador, capacidad, vigencia y estado inicial
@@ -205,7 +220,7 @@ las reglas de negocio de la promoción permanecen en el dominio.
 
 ```json
 {
-  "promotionUuid": "c594673e-faa2-4c87-94f8-a207b827a999",
+  "promotion_uuid": "c594673e-faa2-4c87-94f8-a207b827a999",
   "confirmed": 1,
   "pending": 1,
   "waiting": 2,
@@ -254,7 +269,7 @@ de hasta 256 caracteres, sensible a mayúsculas y sin espacios externos. Solo
 se admite un reclamo por persona y promoción, incluso si termina en `FAILED`.
 Aunque el nombre indique UUID, todavía no se exige ese formato; la columna
 `user_uuid` conserva el tipo `VARCHAR(256)` para no rechazar datos existentes.
-El endpoint devuelve `201` con `claimUuid`, `promotionUuid`, `status` y `createdAt`,
+El endpoint devuelve `201` con `claim_uuid`, `promotion_uuid`, `status` y `created_at`,
 sin esperar la respuesta del proveedor. Una promoción inexistente devuelve
 `404`; una promoción fuera de vigencia o un reclamo duplicado devuelve `409`.
 Si la cola está saturada o la aplicación se está cerrando, devuelve `503`;
@@ -271,11 +286,11 @@ que no corresponda a un registro almacenado recibe `404`.
 - `CONFIRMED`: proveedor confirmó; el cupo sigue ocupado.
 - `FAILED`: proveedor rechazó o la promoción venció mientras esperaba.
 
-Los nombres `promotionUuid` y `claimUuid` reemplazan a `promotionId` y
-`claimId` en las respuestas; los clientes existentes deben actualizarse.
-Los campos de solicitud usan `snake_case`: `starts_at`, `ends_at` y
-`user_uuid` reemplazan a `startsAt`, `endsAt` y `userUuid`; los clientes deben
-actualizar sus solicitudes. Los nombres de las respuestas no cambian.
+Los nombres `promotion_uuid`, `claim_uuid` y `created_at` pertenecen al
+contrato HTTP; dentro del código TypeScript se usan `promotionUuid`,
+`claimUuid` y `createdAt`. Los campos de solicitud usan `snake_case`:
+`starts_at`, `ends_at` y `user_uuid`. Un error HTTP conserva el formato
+predeterminado de NestJS, con `statusCode`.
 
 Al vencer, no se aceptan nuevos reclamos y los que aún esperan aparecen como
 `FAILED`. El trabajador persiste la transición en segundo plano, también tras

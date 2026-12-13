@@ -57,18 +57,18 @@ describe.skipIf(!port)('Esquema PostgreSQL por tabla', () => {
   });
 
   it('crea las tablas con las columnas finales y asigna cupos sin exceder la capacidad', async () => {
-    const promotionUuid = randomUUID();
+    const promotion_uuid = randomUUID();
     const pool = postgres.conn('limited_slots');
     await pool.query(
       `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
        VALUES ($1, 1, clock_timestamp() - interval '1 minute',
          clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
-      [promotionUuid],
+      [promotion_uuid],
     );
 
     const results = await Promise.all(
-      ['person-1', 'person-2'].map((userUuid) =>
-        repository.create(randomUUID(), promotionUuid, userUuid),
+      ['person-1', 'person-2'].map((user_uuid) =>
+        repository.create(randomUUID(), promotion_uuid, user_uuid),
       ),
     );
     expect(results.map((result) => result.kind)).toEqual([
@@ -83,7 +83,7 @@ describe.skipIf(!port)('Esquema PostgreSQL por tabla', () => {
     ).toEqual(['PENDING', 'WAITING']);
     const duplicate = await repository.create(
       randomUUID(),
-      promotionUuid,
+      promotion_uuid,
       'person-1',
     );
     expect(duplicate.kind).toBe('duplicate');
