@@ -231,11 +231,30 @@ Las pruebas relacionadas con reclamos y su procesamiento ya están incluidas:
 - `test/claims-postgres.e2e-spec.ts` verifica con PostgreSQL la unicidad,
   la asignación concurrente sin sobreasignación, la lista FIFO, la cuarentena,
   el vencimiento, la recuperación de reservas, la confirmación de pendientes y
-  el flujo HTTP completo con un proveedor simulado.
+  el flujo HTTP completo con un proveedor simulado. También comprueba la
+  reasignación automática del trabajador tras un rechazo, el procesamiento
+  simultáneo de cuarentenas y reclamos, y la reversión transaccional ante un
+  error al liberar un cupo.
 
-Las pruebas e2e de PostgreSQL se ejecutan cuando se define
-`CLAIMS_TEST_POSTGRES_PORT` apuntando a una base de pruebas aislada llamada
-`limited_slots`, con usuario y contraseña de pruebas `claimtest`. Las pruebas
-crean y eliminan su propio esquema; no uses una base de producción.
-Opcionalmente, `CLAIMS_TEST_PROVIDER_URL` habilita también la prueba con un
-proveedor real aislado; dicha prueba crea una confirmación en ese proveedor.
+### Pruebas e2e con servicios locales aislados
+
+Las variables `CLAIMS_TEST_*` de `.env.example` se usan solo en las pruebas;
+Vitest las carga desde `.env`, sin cambiar la configuración de la API. Sus
+valores apuntan a PostgreSQL en `127.0.0.1:55432` y al proveedor en
+`http://127.0.0.1:19000`. Para ejecutar todas las pruebas e2e:
+
+```powershell
+docker compose -p cupos-pruebas -f docker-compose.test.yml up -d --wait
+npm run test:e2e
+docker compose -p cupos-pruebas -f docker-compose.test.yml stop
+```
+
+En Windows, usa `npm.cmd` si PowerShell bloquea `npm.ps1`. Los servicios de
+prueba son independientes de los de la aplicación; PostgreSQL guarda sus datos
+temporalmente en memoria. Al detenerlo se pierden sus datos. Las pruebas crean
+y eliminan sus propios esquemas y la prueba del proveedor crea una confirmación.
+No apuntes estas variables a una base ni a un proveedor con datos importantes.
+Si `CLAIMS_TEST_POSTGRES_PORT` no está definido, se omiten las pruebas con
+PostgreSQL; si `CLAIMS_TEST_PROVIDER_URL` no está definido, se omite además la
+prueba con el proveedor real. El puerto del proveedor en el Compose de pruebas
+es fijo; el de PostgreSQL se configura mediante `CLAIMS_TEST_POSTGRES_PORT`.

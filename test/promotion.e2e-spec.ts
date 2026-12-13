@@ -4,7 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { PROMOTION_REPOSITORY } from '../src/domain/promotion/repository/promotion.repository.ts';
 import type { Promotion } from '../src/domain/promotion/entity/promotion.entity.ts';
-import { AppModule } from './../src/infrastructure/app.module.ts';
+import { AppModule } from '../src/infrastructure/app.module.ts';
 import { ClaimWorker } from '../src/infrastructure/provider/claim-worker.ts';
 
 describe('Controlador de promociones (e2e)', () => {

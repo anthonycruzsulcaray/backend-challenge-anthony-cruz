@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProcessClaimWorkUseCase } from '../src/application/use-cases/process-claim-work.use-case.ts';
 import { PostgresConfig } from '../src/infrastructure/persistence/postgres/connection/postgres-connection.ts';
 import { PostgresClaimQuery } from '../src/infrastructure/persistence/postgres/query/postgres-claim.query.ts';
@@ -61,6 +61,10 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
       new PostgresClaimWorkQuery(postgres),
       transactionQuery,
     );
+  });
+
+  beforeEach(async () => {
+    await pool.query('TRUNCATE claims, promotions RESTART IDENTITY');
   });
 
   afterAll(async () => {
@@ -200,6 +204,172 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
     expect(await work.reserve()).toBeNull();
   });
 
+  it('aplica una nueva cuarentena tras otro rechazo y libera el cupo sin espera', async () => {
+    const promotionUuid = randomUUID();
+    const firstUuid = randomUUID();
+    const secondUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 1, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    await repository.create(firstUuid, promotionUuid, 'first-rejection');
+    await repository.create(secondUuid, promotionUuid, 'second-rejection');
+
+    for (const claimUuid of [firstUuid, secondUuid]) {
+      const reserved = await work.reserve();
+      expect(reserved?.claimUuid).toBe(claimUuid);
+      if (!reserved) throw new Error('No se pudo reservar el reclamo.');
+      await work.complete(reserved, 'REJECTED', 37);
+      const quarantine = await pool.query<{ remaining_seconds: number }>(
+        `SELECT EXTRACT(EPOCH FROM quarantine_until - clock_timestamp())::float8 AS remaining_seconds
+         FROM claims WHERE uuid = $1`,
+        [claimUuid],
+      );
+      expect(quarantine.rows[0].remaining_seconds).toBeGreaterThan(30);
+      expect(quarantine.rows[0].remaining_seconds).toBeLessThanOrEqual(37);
+      expect(await work.maintain()).toBe(false);
+      await pool.query(
+        "UPDATE claims SET quarantine_until = clock_timestamp() - interval '1 second' WHERE uuid = $1",
+        [claimUuid],
+      );
+      expect(await work.maintain()).toBe(true);
+    }
+
+    expect((await repository.find(firstUuid))?.status).toBe('FAILED');
+    expect((await repository.find(secondUuid))?.status).toBe('FAILED');
+    const promotion = await pool.query<{ occupied_count: string }>(
+      'SELECT occupied_count FROM promotions WHERE uuid = $1',
+      [promotionUuid],
+    );
+    expect(promotion.rows[0].occupied_count).toBe('0');
+    expect(
+      (await repository.create(randomUUID(), promotionUuid, 'next-person')).kind,
+    ).toBe('created');
+    const next = await work.reserve();
+    expect(next?.userUuid).toBe('next-person');
+    if (!next) throw new Error('No se pudo reservar el siguiente reclamo.');
+    await work.complete(next, 'CONFIRMED', 37);
+  });
+
+  it('mantiene FIFO y la capacidad ante reasignaciones y reclamos simultáneos', async () => {
+    const promotionUuid = randomUUID();
+    const claimUuids = Array.from({ length: 5 }, () => randomUUID());
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 2, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    for (let index = 0; index < 4; index++) {
+      await repository.create(claimUuids[index], promotionUuid, `concurrent-${index}`);
+    }
+    for (const claimUuid of claimUuids.slice(0, 2)) {
+      const reserved = await work.reserve();
+      expect(reserved?.claimUuid).toBe(claimUuid);
+      if (!reserved) throw new Error('No se pudo reservar el reclamo.');
+      await work.complete(reserved, 'REJECTED', 600);
+    }
+    await pool.query(
+      "UPDATE claims SET quarantine_until = clock_timestamp() - interval '1 second' WHERE uuid = ANY($1::uuid[])",
+      [claimUuids.slice(0, 2)],
+    );
+
+    const results = await Promise.all([
+      ...Array.from({ length: 8 }, () => work.maintain()),
+      repository.create(claimUuids[4], promotionUuid, 'concurrent-new'),
+    ]);
+    expect(results[8]).toMatchObject({
+      kind: 'created',
+      claim: { status: 'WAITING' },
+    });
+    await work.maintain();
+    const claims = await pool.query<{
+      uuid: string;
+      status: string;
+      quarantine_until: Date | null;
+    }>(
+      'SELECT uuid, status, quarantine_until FROM claims WHERE promotion_uuid = $1 ORDER BY queue_number',
+      [promotionUuid],
+    );
+    expect(claims.rows.map((claim) => claim.status)).toEqual([
+      'FAILED',
+      'FAILED',
+      'PENDING',
+      'PENDING',
+      'WAITING',
+    ]);
+    expect(claims.rows.slice(0, 2).every((claim) => claim.quarantine_until === null)).toBe(true);
+    const promotion = await pool.query<{ occupied_count: string }>(
+      'SELECT occupied_count FROM promotions WHERE uuid = $1',
+      [promotionUuid],
+    );
+    expect(promotion.rows[0].occupied_count).toBe('2');
+    await pool.query(
+      "UPDATE claims SET retry_at = clock_timestamp() + interval '1 hour' WHERE promotion_uuid = $1 AND status = 'PENDING'",
+      [promotionUuid],
+    );
+  });
+
+  it('revierte la liberación de cuarentena si falla la transacción y permite reintentar', async () => {
+    const promotionUuid = randomUUID();
+    const claimUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 1, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    await repository.create(claimUuid, promotionUuid, 'rollback');
+    const reserved = await work.reserve();
+    expect(reserved?.claimUuid).toBe(claimUuid);
+    if (!reserved) throw new Error('No se pudo reservar el reclamo.');
+    await work.complete(reserved, 'REJECTED', 600);
+    await pool.query(
+      "UPDATE claims SET quarantine_until = clock_timestamp() - interval '1 second' WHERE uuid = $1",
+      [claimUuid],
+    );
+
+    const query = new PostgresClaimWorkQuery(postgres);
+    const failingWork = new PostgresClaimWorkRepository(
+      postgres,
+      query,
+      new PostgresTransactionQuery(),
+    );
+    vi.spyOn(query, 'decrementOccupiedCount').mockRejectedValueOnce(
+      new Error('Error de prueba al liberar el cupo'),
+    );
+    await expect(failingWork.maintain()).rejects.toThrow(
+      'Error de prueba al liberar el cupo',
+    );
+    const state = await pool.query<{
+      occupied_count: string;
+      quarantine_until: Date | null;
+    }>(
+      `SELECT p.occupied_count, c.quarantine_until
+       FROM promotions p JOIN claims c ON c.promotion_uuid = p.uuid
+       WHERE c.uuid = $1`,
+      [claimUuid],
+    );
+    expect(state.rows[0].occupied_count).toBe('1');
+    expect(state.rows[0].quarantine_until).toBeInstanceOf(Date);
+    expect(await work.maintain()).toBe(true);
+    const released = await pool.query<{
+      occupied_count: string;
+      quarantine_until: Date | null;
+    }>(
+      `SELECT p.occupied_count, c.quarantine_until
+       FROM promotions p JOIN claims c ON c.promotion_uuid = p.uuid
+       WHERE c.uuid = $1`,
+      [claimUuid],
+    );
+    expect(released.rows[0]).toEqual({
+      occupied_count: '0',
+      quarantine_until: null,
+    });
+  });
+
   it('recupera un reclamo reservado por un proceso que dejó de responder', async () => {
     const promotionUuid = randomUUID();
     const claimUuid = randomUUID();
@@ -270,6 +440,68 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
       }
       expect(status).toBe('CONFIRMED');
     } finally {
+      await app.close();
+    }
+  }, 15_000);
+
+  it('reasigna automáticamente después de un rechazo y confirma al primero en espera', async () => {
+    let resolveRejection: () => void = () => {
+      throw new Error('La confirmación todavía no está preparada.');
+    };
+    const rejection = new Promise<'REJECTED'>((resolve) => {
+      resolveRejection = () => resolve('REJECTED');
+    });
+    const confirm = vi.fn(
+      async ({ userUuid }: { userUuid: string }): Promise<'CONFIRMED' | 'REJECTED'> =>
+        userUuid === 'worker-first' ? rejection : 'CONFIRMED',
+    );
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PostgresConfig)
+      .useValue({ conn: () => pool })
+      .overrideProvider(ConfigService)
+      .useValue(new ConfigService({ quarantineSeconds: 1 }))
+      .overrideProvider(HttpConfirmationProvider)
+      .useValue({ confirm })
+      .compile();
+    const app = module.createNestApplication();
+    await app.init();
+    try {
+      const promotion = await request(app.getHttpServer())
+        .post('/promotions')
+        .send({
+          capacity: 1,
+          starts_at: new Date(Date.now() - 60_000).toISOString(),
+          ends_at: new Date(Date.now() + 60_000).toISOString(),
+        })
+        .expect(201);
+      const first = await request(app.getHttpServer())
+        .post(`/promotions/${promotion.body.promotionUuid}/claims`)
+        .send({ user_uuid: 'worker-first' })
+        .expect(201);
+      const second = await request(app.getHttpServer())
+        .post(`/promotions/${promotion.body.promotionUuid}/claims`)
+        .send({ user_uuid: 'worker-second' })
+        .expect(201);
+      expect(first.body.status).toBe('PENDING');
+      expect(second.body.status).toBe('WAITING');
+      resolveRejection();
+
+      let status = 'WAITING';
+      for (let attempt = 0; attempt < 100 && status !== 'CONFIRMED'; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        const found = await request(app.getHttpServer())
+          .get(`/claims/${second.body.claimUuid}`)
+          .expect(200);
+        status = found.body.status;
+      }
+      expect(status).toBe('CONFIRMED');
+      const failed = await request(app.getHttpServer())
+        .get(`/claims/${first.body.claimUuid}`)
+        .expect(200);
+      expect(failed.body.status).toBe('FAILED');
+      expect(confirm).toHaveBeenCalledTimes(2);
+    } finally {
+      resolveRejection();
       await app.close();
     }
   }, 15_000);
