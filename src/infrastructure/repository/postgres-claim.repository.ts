@@ -4,7 +4,7 @@ import { Claim } from '../../domain/claim/entity/claim.entity.ts';
 import type {
   ClaimRepository,
   CreateClaimResult,
-} from '../../domain/claim/repositories/claim.repository.ts';
+} from '../../domain/claim/repository/claim.repository.ts';
 import { POSTGRES_DATABASE_NAMES } from '../persistence/postgres/constants/postgres.constants.ts';
 import { PostgresConfig } from '../persistence/postgres/connection/postgres-connection.ts';
 import { PostgresClaimQuery } from '../persistence/postgres/query/postgres-claim.query.ts';

@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { CLAIM_REPOSITORY } from '../src/domain/claim/repositories/claim.repository.ts';
+import { CLAIM_REPOSITORY } from '../src/domain/claim/repository/claim.repository.ts';
 import { AppModule } from '../src/infrastructure/app.module.ts';
 import { ClaimWorker } from '../src/infrastructure/provider/claim-worker.ts';
 

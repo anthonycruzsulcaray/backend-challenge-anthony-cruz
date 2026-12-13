@@ -21,7 +21,8 @@ La dependencia fluye hacia adentro: `infrastructure` puede depender de
 de ninguna otra capa. Los casos de uso no deben importar NestJS ni detalles de
 transporte o persistencia.
 
-La API permite crear promociones, registrar reclamos y consultar su estado.
+La API permite crear promociones, consultar su reporte, registrar reclamos y
+consultar su estado.
 Las confirmaciones y el procesamiento de vencimientos y cuarentenas se ejecutan
 en segundo plano.
 
@@ -153,6 +154,32 @@ Los cuerpos de promociones y reclamos se validan con Zod antes de ejecutar el
 caso de uso. Un cuerpo inválido devuelve `400` con los errores en `message`;
 las reglas de negocio de la promoción permanecen en el dominio.
 
+## Reporte de una promoción
+
+`GET /promotions/{promotion_uuid}/report` devuelve los conteos de una promoción:
+
+```json
+{
+  "promotionUuid": "c594673e-faa2-4c87-94f8-a207b827a999",
+  "confirmed": 1,
+  "pending": 1,
+  "waiting": 2,
+  "failed": 1,
+  "quarantined": 1
+}
+```
+
+`pending` incluye los reclamos reasignados que aún esperan confirmación.
+`quarantined` cuenta los cupos de reclamos fallidos que permanecen retenidos;
+esos reclamos también se incluyen en `failed`, por lo que ambos conteos se
+superponen. Un cupo se cuenta en cuarentena hasta que el trabajador procesa su
+liberación o reasignación, incluso si ya transcurrió el plazo configurado.
+Al vencer la promoción, los reclamos todavía almacenados en espera se cuentan
+como `failed` de inmediato, igual que en la consulta individual. El reporte se
+obtiene en una sola consulta a PostgreSQL.
+
+Un UUID inválido devuelve `400` y una promoción inexistente devuelve `404`.
+
 ## Reclamos
 
 `POST /promotions/{promotion_uuid}/claims`
@@ -234,7 +261,8 @@ Las pruebas relacionadas con reclamos y su procesamiento ya están incluidas:
   el flujo HTTP completo con un proveedor simulado. También comprueba la
   reasignación automática del trabajador tras un rechazo, el procesamiento
   simultáneo de cuarentenas y reclamos, y la reversión transaccional ante un
-  error al liberar un cupo.
+  error al liberar un cupo. El reporte se comprueba sin reclamos, con todos los
+  estados, después de una reasignación y al vencer la promoción.
 
 ### Pruebas e2e con servicios locales aislados
 

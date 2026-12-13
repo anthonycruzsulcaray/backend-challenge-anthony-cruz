@@ -44,11 +44,11 @@ de `reto-swapi-mongodb-2026/src/app.module.ts`. Al crear o mover módulos,
 actualiza sus imports y referencias en los módulos consumidores.
 Dentro de cada funcionalidad del dominio, ubica las entidades en `entity/`,
 los errores de dominio en `errors/` y los contratos de repositorio en
-`repositories/`.
+`repository/`.
 Todo objeto tipado que represente un parámetro compuesto, una solicitud o una
 respuesta de un contrato del dominio, incluidos repositorios y proveedores,
 debe definirse en `src/domain/<feature>/entity/` e importarse desde el contrato;
-no declares esos objetos dentro de `repositories/`. Los parámetros primitivos
+no declares esos objetos dentro de `repository/`. Los parámetros primitivos
 no requieren una entidad. Esta regla no aplica a los DTO de solicitudes HTTP,
 que permanecen en `src/infrastructure/http/dtos/` y no deben sustituirse por
 entidades de dominio.

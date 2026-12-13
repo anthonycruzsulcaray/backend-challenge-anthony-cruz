@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ConfirmationRequest } from '../../domain/claim/entity/confirmation-request.entity.ts';
-import type { ConfirmationProvider } from '../../domain/claim/repositories/confirmation-provider.ts';
+import type { ConfirmationProvider } from '../../domain/claim/repository/confirmation-provider.ts';
 
 @Injectable()
 export class HttpConfirmationProvider implements ConfirmationProvider {

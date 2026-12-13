@@ -6,11 +6,11 @@ import { ProcessClaimWorkUseCase } from '../../application/use-cases/process-cla
 import {
   CLAIM_REPOSITORY,
   type ClaimRepository,
-} from '../../domain/claim/repositories/claim.repository.ts';
+} from '../../domain/claim/repository/claim.repository.ts';
 import {
   CLAIM_WORK_REPOSITORY,
   type ClaimWorkRepository,
-} from '../../domain/claim/repositories/claim-work.repository.ts';
+} from '../../domain/claim/repository/claim-work.repository.ts';
 import { ClaimStatusController } from '../http/controllers/claim-status.controller.ts';
 import { ClaimWorker } from '../provider/claim-worker.ts';
 import { HttpConfirmationProvider } from '../provider/http-confirmation.provider.ts';

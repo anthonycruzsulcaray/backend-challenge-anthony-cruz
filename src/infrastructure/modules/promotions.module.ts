@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
 import { CreatePromotionUseCase } from '../../application/use-cases/create-promotion.use-case.ts';
+import { GetPromotionReportUseCase } from '../../application/use-cases/get-promotion-report.use-case.ts';
 import {
   PROMOTION_REPOSITORY,
   type PromotionRepository,
 } from '../../domain/promotion/repository/promotion.repository.ts';
+import {
+  PROMOTION_REPORT_REPOSITORY,
+  type PromotionReportRepository,
+} from '../../domain/promotion/repository/promotion-report.repository.ts';
 import { PostgresModule } from './postgres.module.ts';
 import { PromotionsController } from '../http/controllers/promotions.controller.ts';
 import { ClaimsModule } from './claims.module.ts';
@@ -17,6 +22,12 @@ import { ClaimsModule } from './claims.module.ts';
       inject: [PROMOTION_REPOSITORY],
       useFactory: (promotionRepository: PromotionRepository) =>
         new CreatePromotionUseCase(promotionRepository),
+    },
+    {
+      provide: GetPromotionReportUseCase,
+      inject: [PROMOTION_REPORT_REPOSITORY],
+      useFactory: (promotionReportRepository: PromotionReportRepository) =>
+        new GetPromotionReportUseCase(promotionReportRepository),
     },
   ],
 })

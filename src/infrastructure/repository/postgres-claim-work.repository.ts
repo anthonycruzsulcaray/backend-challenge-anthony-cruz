@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { ClaimWork } from '../../domain/claim/entity/claim-work.entity.ts';
-import type { ClaimWorkRepository } from '../../domain/claim/repositories/claim-work.repository.ts';
+import type { ClaimWorkRepository } from '../../domain/claim/repository/claim-work.repository.ts';
 import { POSTGRES_DATABASE_NAMES } from '../persistence/postgres/constants/postgres.constants.ts';
 import { PostgresConfig } from '../persistence/postgres/connection/postgres-connection.ts';
 import { PostgresClaimWorkQuery } from '../persistence/postgres/query/postgres-claim-work.query.ts';

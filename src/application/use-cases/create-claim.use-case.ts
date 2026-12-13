@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   ClaimRepository,
   CreateClaimResult,
-} from '../../domain/claim/repositories/claim.repository.ts';
+} from '../../domain/claim/repository/claim.repository.ts';
 
 export class CreateClaimUseCase {
   constructor(private readonly claimRepository: ClaimRepository) {}

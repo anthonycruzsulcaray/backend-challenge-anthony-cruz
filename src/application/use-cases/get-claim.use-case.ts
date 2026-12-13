@@ -1,4 +1,4 @@
-import type { ClaimRepository } from '../../domain/claim/repositories/claim.repository.ts';
+import type { ClaimRepository } from '../../domain/claim/repository/claim.repository.ts';
 
 export class GetClaimUseCase {
   constructor(private readonly claimRepository: ClaimRepository) {}

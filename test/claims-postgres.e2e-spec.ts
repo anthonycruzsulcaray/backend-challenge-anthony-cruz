@@ -14,6 +14,7 @@ import { PostgresClaimWorkRepository } from '../src/infrastructure/repository/po
 import { PostgresClaimRepository } from '../src/infrastructure/repository/postgres-claim.repository.ts';
 import { AppModule } from '../src/infrastructure/app.module.ts';
 import { HttpConfirmationProvider } from '../src/infrastructure/provider/http-confirmation.provider.ts';
+import { ClaimWorker } from '../src/infrastructure/provider/claim-worker.ts';
 
 const port = process.env.CLAIMS_TEST_POSTGRES_PORT;
 const user = process.env.CLAIMS_TEST_POSTGRES_USER ?? 'claimtest';
@@ -394,6 +395,111 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
     expect((await repository.find(claimUuid))?.status).toBe('PENDING');
     await work.complete(recovered, 'CONFIRMED', 600);
     expect((await repository.find(claimUuid))?.status).toBe('CONFIRMED');
+  });
+
+  it('reporta estados y cuarentenas desde PostgreSQL, incluso al reasignar y vencer', async () => {
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PostgresConfig)
+      .useValue({ conn: () => pool })
+      .overrideProvider(ClaimWorker)
+      .useValue({})
+      .compile();
+    const app = module.createNestApplication();
+    await app.init();
+    try {
+      const createPromotion = () =>
+        request(app.getHttpServer())
+          .post('/promotions')
+          .send({
+            capacity: 2,
+            starts_at: new Date(Date.now() - 60_000).toISOString(),
+            ends_at: new Date(Date.now() + 60_000).toISOString(),
+          })
+          .expect(201);
+      const promotion = await createPromotion();
+      const promotionUuid: string = promotion.body.promotionUuid;
+      const report = () =>
+        request(app.getHttpServer())
+          .get(`/promotions/${promotionUuid}/report`)
+          .expect(200);
+      expect((await report()).body).toEqual({
+        promotionUuid,
+        confirmed: 0,
+        pending: 0,
+        waiting: 0,
+        failed: 0,
+        quarantined: 0,
+      });
+
+      const claimUuids: string[] = [];
+      for (let index = 0; index < 4; index++) {
+        const created = await request(app.getHttpServer())
+          .post(`/promotions/${promotionUuid}/claims`)
+          .send({ user_uuid: `report-person-${index}` })
+          .expect(201);
+        claimUuids.push(created.body.claimUuid);
+      }
+      const confirmed = await work.reserve();
+      expect(confirmed?.claimUuid).toBe(claimUuids[0]);
+      if (!confirmed) throw new Error('No se pudo reservar el reclamo.');
+      await work.complete(confirmed, 'CONFIRMED', 600);
+      const rejected = await work.reserve();
+      expect(rejected?.claimUuid).toBe(claimUuids[1]);
+      if (!rejected) throw new Error('No se pudo reservar el reclamo.');
+      await work.complete(rejected, 'REJECTED', 600);
+
+      const otherPromotion = await createPromotion();
+      await request(app.getHttpServer())
+        .post(`/promotions/${otherPromotion.body.promotionUuid}/claims`)
+        .send({ user_uuid: 'other-promotion' })
+        .expect(201);
+      expect((await report()).body).toEqual({
+        promotionUuid,
+        confirmed: 1,
+        pending: 0,
+        waiting: 2,
+        failed: 1,
+        quarantined: 1,
+      });
+
+      await pool.query(
+        "UPDATE claims SET quarantine_until = clock_timestamp() - interval '1 second' WHERE uuid = $1",
+        [claimUuids[1]],
+      );
+      expect((await report()).body.quarantined).toBe(1);
+      expect(await work.maintain()).toBe(true);
+      expect((await report()).body).toEqual({
+        promotionUuid,
+        confirmed: 1,
+        pending: 1,
+        waiting: 1,
+        failed: 1,
+        quarantined: 0,
+      });
+
+      await pool.query(
+        `UPDATE promotions SET created_at = clock_timestamp() - interval '1 minute',
+         ends_at = clock_timestamp() - interval '1 second' WHERE uuid = $1`,
+        [promotionUuid],
+      );
+      expect((await report()).body).toEqual({
+        promotionUuid,
+        confirmed: 1,
+        pending: 1,
+        waiting: 0,
+        failed: 2,
+        quarantined: 0,
+      });
+      await request(app.getHttpServer())
+        .get(`/claims/${claimUuids[3]}`)
+        .expect(200)
+        .expect(({ body }) => expect(body.status).toBe('FAILED'));
+      await request(app.getHttpServer())
+        .get(`/promotions/${randomUUID()}/report`)
+        .expect(404);
+    } finally {
+      await app.close();
+    }
   });
 
   it('procesa el flujo HTTP completo con PostgreSQL y un proveedor simulado', async () => {

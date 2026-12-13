@@ -4,6 +4,7 @@ import type { QueryResult } from 'pg';
 import { POSTGRES_DATABASE_NAMES } from '../../../../../src/infrastructure/persistence/postgres/constants/postgres.constants.ts';
 import { PostgresConfig } from '../../../../../src/infrastructure/persistence/postgres/connection/postgres-connection.ts';
 import { PostgresPromotionQuery } from '../../../../../src/infrastructure/persistence/postgres/query/postgres-promotion.query.ts';
+import { PostgresPromotionRepository } from '../../../../../src/infrastructure/repository/postgres-promotion.repository.ts';
 
 describe('Consulta PostgreSQL de promociones', () => {
   it('selecciona la base por constante y parametriza los datos de la promoción', async () => {
@@ -45,6 +46,44 @@ describe('Consulta PostgreSQL de promociones', () => {
       expect(poolQuery).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO promotions'),
         ['promotion-uuid', 25, startsAt, endsAt, createdAt],
+      );
+    } finally {
+      await postgresConfig.onModuleDestroy();
+    }
+  });
+
+  it('rechaza conteos fuera del rango seguro sin devolver métricas imprecisas', async () => {
+    const postgresConfig = new PostgresConfig(
+      new ConfigService({
+        postgresParameters: { host: 'localhost', port: 5432, user: 'user' },
+      }),
+    );
+    const pool = postgresConfig.conn(POSTGRES_DATABASE_NAMES.LIMITED_SLOTS);
+    const poolQuery = vi.spyOn(pool, 'query').mockResolvedValue({
+      command: 'SELECT',
+      rowCount: 1,
+      oid: 0,
+      rows: [{
+        promotion_uuid: 'promotion-uuid',
+        confirmed: '9007199254740992',
+        pending: '0',
+        waiting: '0',
+        failed: '0',
+        quarantined: '0',
+      }],
+      fields: [],
+    } satisfies QueryResult);
+    const repository = new PostgresPromotionRepository(
+      new PostgresPromotionQuery(postgresConfig),
+    );
+
+    try {
+      await expect(repository.findReport('promotion-uuid')).rejects.toThrow(
+        'El conteo del reporte de promoción no es un entero seguro.',
+      );
+      expect(poolQuery).toHaveBeenCalledWith(
+        expect.stringContaining('WHERE p.uuid = $1'),
+        ['promotion-uuid'],
       );
     } finally {
       await postgresConfig.onModuleDestroy();

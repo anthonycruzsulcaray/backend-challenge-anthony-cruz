@@ -2,7 +2,9 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { vi } from 'vitest';
 import { PROMOTION_REPOSITORY } from '../src/domain/promotion/repository/promotion.repository.ts';
+import { PROMOTION_REPORT_REPOSITORY } from '../src/domain/promotion/repository/promotion-report.repository.ts';
 import type { Promotion } from '../src/domain/promotion/entity/promotion.entity.ts';
 import { AppModule } from '../src/infrastructure/app.module.ts';
 import { ClaimWorker } from '../src/infrastructure/provider/claim-worker.ts';
@@ -10,9 +12,11 @@ import { ClaimWorker } from '../src/infrastructure/provider/claim-worker.ts';
 describe('Controlador de promociones (e2e)', () => {
   let app: INestApplication<App>;
   const savedPromotions: Promotion[] = [];
+  const reportRepository = { findReport: vi.fn() };
 
   beforeEach(async () => {
     savedPromotions.length = 0;
+    vi.resetAllMocks();
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -22,6 +26,8 @@ describe('Controlador de promociones (e2e)', () => {
           savedPromotions.push(promotion);
         },
       })
+      .overrideProvider(PROMOTION_REPORT_REPOSITORY)
+      .useValue(reportRepository)
       .overrideProvider(ClaimWorker)
       .useValue({})
       .compile();
@@ -162,6 +168,42 @@ describe('Controlador de promociones (e2e)', () => {
       })
       .expect(400);
     expect(savedPromotions).toHaveLength(0);
+  });
+
+  it('consulta el reporte usando el UUID normalizado', async () => {
+    const promotionUuid = 'c594673e-faa2-4c87-94f8-a207b827a999';
+    const report = {
+      promotionUuid,
+      confirmed: 1,
+      pending: 2,
+      waiting: 3,
+      failed: 4,
+      quarantined: 1,
+    };
+    reportRepository.findReport.mockResolvedValue(report);
+    await request(app.getHttpServer())
+      .get(`/promotions/%20${promotionUuid}%20/report`)
+      .expect(200)
+      .expect(({ body }) => expect(body).toEqual(report));
+    expect(reportRepository.findReport).toHaveBeenCalledWith(promotionUuid);
+  });
+
+  it('valida el UUID del reporte y responde en español si la promoción no existe', async () => {
+    await request(app.getHttpServer())
+      .get('/promotions/identificador/report')
+      .expect(400)
+      .expect(({ body }) => {
+        expect(body.message).toEqual(['Debe ser un UUID válido.']);
+      });
+    expect(reportRepository.findReport).not.toHaveBeenCalled();
+
+    reportRepository.findReport.mockResolvedValue(null);
+    await request(app.getHttpServer())
+      .get('/promotions/c594673e-faa2-4c87-94f8-a207b827a999/report')
+      .expect(404)
+      .expect(({ body }) => {
+        expect(body.message).toBe('La promoción no existe.');
+      });
   });
 
   afterEach(async () => {
