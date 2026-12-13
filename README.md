@@ -257,6 +257,8 @@ Aunque el nombre indique UUID, todavía no se exige ese formato; la columna
 El endpoint devuelve `201` con `claimUuid`, `promotionUuid`, `status` y `createdAt`,
 sin esperar la respuesta del proveedor. Una promoción inexistente devuelve
 `404`; una promoción fuera de vigencia o un reclamo duplicado devuelve `409`.
+Si la cola está saturada o la aplicación se está cerrando, devuelve `503`;
+el cliente puede reintentar.
 `promotion_uuid` y `claim_uuid` deben tener formato UUID; las solicitudes con
 un formato inválido reciben `400`. Se eliminan los espacios externos antes de
 validar y usar el UUID; los espacios internos no son válidos. Un UUID válido
@@ -293,7 +295,16 @@ API (por ejemplo, `http://localhost:9000` si el puerto está publicado).
 La cuarentena debe ser un número entero positivo de segundos.
 
 PostgreSQL serializa las asignaciones por promoción y mantiene la unicidad con
-una restricción. Los índices cubren la lista FIFO, reclamos pendientes,
+una restricción. Cada instancia agrupa en memoria los reclamos de una misma
+promoción, con una ventana de 25 ms y hasta 100 reclamos por transacción. La
+respuesta de creación se entrega solo después del commit; las solicitudes aún
+no persistidas pueden perderse si el proceso se interrumpe. Si el cliente no
+recibió una respuesta, un reintento puede devolver `409` si el commit anterior
+ya se realizó. La cola admite
+hasta 1 000 reclamos pendientes por promoción y 10 000 por instancia, incluidos
+los que se están procesando; al superar cualquiera de esos límites devuelve
+`503`. Las instancias siguen coordinándose mediante el bloqueo de PostgreSQL.
+Los índices cubren la lista FIFO, reclamos pendientes,
 cuarentenas y vencimientos; su rendimiento con grandes volúmenes todavía debe
 medirse con datos y carga representativos. El esquema debe migrarse antes de
 desplegar la API; los scripts de inicialización no actualizan volúmenes existentes.
@@ -373,9 +384,12 @@ detiene si alcanza 300 solicitudes simultáneas o si el generador se atrasa más
 de un segundo. Muestra latencias, tasa y errores y devuelve código no cero si
 no se cumple el objetivo. **No la ejecutes contra datos importantes.**
 
-En la última validación local del código final, la carga se detuvo por
-saturación antes de los dos minutos: se enviaron y completaron 308 solicitudes
-sin errores HTTP, pero 300 tardaron al menos un segundo (máximo aproximado de
-6,59 s). La tasa efectiva de envío fue de aproximadamente 248 solicitudes por
-segundo. Por tanto, el objetivo de carga y latencia **no está validado** y
-requiere optimización y medición adicional.
+En tres pruebas consecutivas de la optimización, con PostgreSQL en un
+volumen Docker persistente y `fsync` y `synchronous_commit` activos, se
+completaron 36 000 solicitudes por prueba sin errores ni respuestas de un
+segundo o más. La primera tuvo p95 de 51,78 ms y máximo de 148,88 ms; la segunda,
+con los datos de la primera aún presentes, tuvo p95 de 49,70 ms y máximo de
+90,53 ms. La tercera, con el código final y datos acumulados, tuvo p95 de
+48,52 ms y máximo de 85,57 ms. También se verificó la persistencia tras
+reiniciar PostgreSQL y la API. Estos resultados corresponden al entorno local
+medido y no garantizan la misma latencia en otros equipos o despliegues.

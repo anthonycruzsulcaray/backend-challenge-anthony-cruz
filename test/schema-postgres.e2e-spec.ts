@@ -49,7 +49,7 @@ describe.skipIf(!port)('Esquema PostgreSQL por tabla', () => {
   });
 
   afterAll(async () => {
-    if (postgres) await postgres.onModuleDestroy();
+    if (postgres) await postgres.onApplicationShutdown();
     if (admin) {
       await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
       await admin.end();

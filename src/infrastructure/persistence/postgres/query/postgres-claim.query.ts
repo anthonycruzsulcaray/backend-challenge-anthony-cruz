@@ -19,6 +19,12 @@ export interface PostgresPromotionClaimRow {
   ends_at: Date;
 }
 
+export interface PostgresClaimInsert {
+  uuid: string;
+  userUuid: string;
+  status: 'PENDING' | 'WAITING';
+}
+
 @Injectable()
 export class PostgresClaimQuery {
   private readonly connection: Pool;
@@ -49,26 +55,42 @@ export class PostgresClaimQuery {
   }
 
   currentTime(client: PoolClient) {
-    return client.query<{ now: Date }>(
-      'SELECT clock_timestamp() AS now',
+    return client.query<{ now: Date }>('SELECT clock_timestamp() AS now');
+  }
+
+  findExistingUsers(
+    client: PoolClient,
+    promotionUuid: string,
+    userUuids: string[],
+  ) {
+    return client.query<{ user_uuid: string }>(
+      'SELECT user_uuid FROM claims WHERE promotion_uuid = $1 AND user_uuid = ANY($2::text[])',
+      [promotionUuid, userUuids],
     );
   }
 
-  insert(
+  insertMany(
     client: PoolClient,
-    uuid: string,
     promotionUuid: string,
-    userUuid: string,
-    status: Claim['status'],
+    claims: PostgresClaimInsert[],
   ) {
     return client.query<PostgresClaimRow>(
       `INSERT INTO claims (uuid, promotion_uuid, user_uuid, status, retry_at)
-       SELECT $1, p.uuid, $3, $4, CASE WHEN $4 = 'PENDING' THEN clock_timestamp() END
-       FROM promotions p WHERE p.uuid = $2
+       SELECT input.uuid, p.uuid, input.user_uuid, input.status,
+         CASE WHEN input.status = 'PENDING' THEN clock_timestamp() END
+       FROM unnest($1::uuid[], $3::text[], $4::text[])
+         WITH ORDINALITY AS input(uuid, user_uuid, status, position)
+       CROSS JOIN promotions p WHERE p.uuid = $2
          AND p.starts_at <= clock_timestamp() AND p.ends_at > clock_timestamp()
+       ORDER BY input.position
        ON CONFLICT (promotion_uuid, user_uuid) DO NOTHING
        RETURNING uuid, promotion_uuid, user_uuid, status, created_at`,
-      [uuid, promotionUuid, userUuid, status],
+      [
+        claims.map((claim) => claim.uuid),
+        promotionUuid,
+        claims.map((claim) => claim.userUuid),
+        claims.map((claim) => claim.status),
+      ],
     );
   }
 
@@ -80,10 +102,14 @@ export class PostgresClaimQuery {
     );
   }
 
-  incrementOccupiedCount(client: PoolClient, promotionUuid: string) {
+  incrementOccupiedCount(
+    client: PoolClient,
+    promotionUuid: string,
+    count: number,
+  ) {
     return client.query(
-      'UPDATE promotions SET occupied_count = occupied_count + 1 WHERE uuid = $1',
-      [promotionUuid],
+      'UPDATE promotions SET occupied_count = occupied_count + $2 WHERE uuid = $1',
+      [promotionUuid, count],
     );
   }
 }

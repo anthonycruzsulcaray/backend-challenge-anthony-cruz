@@ -69,7 +69,7 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
   });
 
   afterAll(async () => {
-    if (postgres) await postgres.onModuleDestroy();
+    if (postgres) await postgres.onApplicationShutdown();
     if (admin) {
       await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
       await admin.end();
@@ -109,6 +109,318 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
       [promotionUuid],
     );
     expect(promotion.rows[0].occupied_count).toBe('3');
+  });
+
+  it('agrupa reclamos simultáneos sin alterar duplicados, capacidad ni orden FIFO', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 2, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    await repository.create(randomUUID(), promotionUuid, 'existing');
+    const users = ['existing', 'first', 'first', 'waiting-1', 'waiting-2'];
+    const results = await Promise.all(
+      users.map((userUuid) => repository.create(randomUUID(), promotionUuid, userUuid)),
+    );
+    expect(results.map((result) => result.kind)).toEqual([
+      'duplicate', 'created', 'duplicate', 'created', 'created',
+    ]);
+    expect(results.filter((result) => result.kind === 'created').map((result) =>
+      result.kind === 'created' ? result.claim.status : null,
+    )).toEqual(['PENDING', 'WAITING', 'WAITING']);
+    const claims = await pool.query<{ user_uuid: string; status: string }>(
+      'SELECT user_uuid, status FROM claims WHERE promotion_uuid = $1 ORDER BY queue_number',
+      [promotionUuid],
+    );
+    expect(claims.rows).toEqual([
+      { user_uuid: 'existing', status: 'PENDING' },
+      { user_uuid: 'first', status: 'PENDING' },
+      { user_uuid: 'waiting-1', status: 'WAITING' },
+      { user_uuid: 'waiting-2', status: 'WAITING' },
+    ]);
+  });
+
+  it('mantiene la capacidad cuando dos instancias procesan lotes simultáneos', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 3, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    const secondRepository = new PostgresClaimRepository(
+      postgres, new PostgresClaimQuery(postgres), new PostgresTransactionQuery(),
+    );
+    const results = await Promise.all(
+      Array.from({ length: 240 }, (_, index) =>
+        (index % 2 === 0 ? repository : secondRepository).create(
+          randomUUID(), promotionUuid, `multiple-${index}`,
+        ),
+      ),
+    );
+    expect(results.filter((result) =>
+      result.kind === 'created' && result.claim.status === 'PENDING',
+    )).toHaveLength(3);
+    expect(results.filter((result) =>
+      result.kind === 'created' && result.claim.status === 'WAITING',
+    )).toHaveLength(237);
+    const promotion = await pool.query<{ occupied_count: string }>(
+      'SELECT occupied_count FROM promotions WHERE uuid = $1', [promotionUuid],
+    );
+    expect(promotion.rows[0].occupied_count).toBe('3');
+  });
+
+  it('conserva FIFO cuando una cola supera el tamaño máximo del lote', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 1, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    const users = Array.from({ length: 205 }, (_, index) => `ordered-${index}`);
+    const results = await Promise.all(
+      users.map((userUuid) => repository.create(randomUUID(), promotionUuid, userUuid)),
+    );
+    expect(results.every((result) => result.kind === 'created')).toBe(true);
+    const claims = await pool.query<{ user_uuid: string; status: string }>(
+      'SELECT user_uuid, status FROM claims WHERE promotion_uuid = $1 ORDER BY queue_number',
+      [promotionUuid],
+    );
+    expect(claims.rows.map((claim) => claim.user_uuid)).toEqual(users);
+    expect(claims.rows[0].status).toBe('PENDING');
+    expect(claims.rows.slice(1).every((claim) => claim.status === 'WAITING')).toBe(true);
+  });
+
+  it('limita los reclamos pendientes por promoción y vuelve a admitirlos al vaciarse', async () => {
+    const promotionUuid = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
+    const pending = Array.from({ length: 1000 }, (_, index) =>
+      repository.create(randomUUID(), promotionUuid, `queued-${index}`),
+    );
+    await expect(repository.create(randomUUID(), promotionUuid.toUpperCase(), 'overflow'))
+      .rejects.toMatchObject({ status: 503 });
+    expect((await Promise.all(pending)).every((result) =>
+      result.kind === 'promotion-not-found',
+    )).toBe(true);
+    expect((await repository.create(randomUUID(), promotionUuid, 'retry')).kind)
+      .toBe('promotion-not-found');
+  });
+
+  it('limita el total de reclamos pendientes entre promociones', async () => {
+    const promotionUuids = Array.from({ length: 10 }, () => randomUUID());
+    const pending = Array.from({ length: 10000 }, (_, index) =>
+      repository.create(
+        randomUUID(), promotionUuids[Math.floor(index / 1000)], `queued-${index}`,
+      ),
+    );
+    await expect(repository.create(randomUUID(), randomUUID(), 'overflow'))
+      .rejects.toMatchObject({ status: 503 });
+    expect((await Promise.all(pending)).every((result) =>
+      result.kind === 'promotion-not-found',
+    )).toBe(true);
+    expect((await repository.create(randomUUID(), randomUUID(), 'retry')).kind)
+      .toBe('promotion-not-found');
+  }, 20000);
+
+  it('responde HTTP 503 en español cuando la cola de la promoción está saturada', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 1, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PostgresConfig)
+      .useValue({ conn: () => pool })
+      .overrideProvider(ClaimWorker)
+      .useValue({})
+      .compile();
+    const app = module.createNestApplication();
+    await app.init();
+    const client = await pool.connect();
+    let pending: Promise<unknown>[] = [];
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT uuid FROM promotions WHERE uuid = $1 FOR UPDATE', [
+        promotionUuid,
+      ]);
+      const appRepository = app.get(PostgresClaimRepository);
+      pending = Array.from({ length: 1000 }, (_, index) =>
+        appRepository.create(randomUUID(), promotionUuid, `http-queued-${index}`),
+      );
+      await request(app.getHttpServer())
+        .post(`/promotions/${promotionUuid}/claims`)
+        .send({ user_uuid: 'overflow' })
+        .expect(503)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({
+            statusCode: 503,
+            message: 'El servicio de reclamos está saturado. Inténtalo de nuevo más tarde.',
+            error: 'Servicio no disponible',
+          });
+        });
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+      await Promise.all(pending);
+      await app.close();
+    }
+  }, 20000);
+
+  it('aísla un error de datos sin descartar los demás reclamos del lote', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 2, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    const results = await Promise.allSettled([
+      repository.create(randomUUID(), promotionUuid, 'invalid\u0000user'),
+      repository.create(randomUUID(), promotionUuid, 'valid-user'),
+    ]);
+    expect(results[0].status).toBe('rejected');
+    expect(results[1].status).toBe('fulfilled');
+    if (results[1].status !== 'fulfilled') throw new Error('No se creó el reclamo válido.');
+    expect(results[1].value.kind).toBe('created');
+    const claims = await pool.query<{ user_uuid: string }>(
+      'SELECT user_uuid FROM claims WHERE promotion_uuid = $1', [promotionUuid],
+    );
+    expect(claims.rows).toEqual([{ user_uuid: 'valid-user' }]);
+  });
+
+  it('no confirma ningún reclamo cuando falla el commit del lote', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 2, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    const transaction = new PostgresTransactionQuery();
+    vi.spyOn(transaction, 'commit').mockRejectedValueOnce(new Error('Error de prueba'));
+    const failingRepository = new PostgresClaimRepository(
+      postgres, new PostgresClaimQuery(postgres), transaction,
+    );
+    const results = await Promise.allSettled([
+      failingRepository.create(randomUUID(), promotionUuid, 'first'),
+      failingRepository.create(randomUUID(), promotionUuid, 'second'),
+    ]);
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    const state = await pool.query<{ occupied_count: string; claims: string }>(
+      `SELECT occupied_count,
+         (SELECT count(*) FROM claims WHERE promotion_uuid = $1) AS claims
+       FROM promotions WHERE uuid = $1`,
+      [promotionUuid],
+    );
+    expect(state.rows[0]).toEqual({ occupied_count: '0', claims: '0' });
+  });
+
+  it('responde solamente después de confirmar el lote en PostgreSQL', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 1, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    const transaction = new PostgresTransactionQuery();
+    let releaseCommit!: () => void;
+    let signalCommit!: () => void;
+    const commitGate = new Promise<void>((resolve) => { releaseCommit = resolve; });
+    const commitReached = new Promise<void>((resolve) => { signalCommit = resolve; });
+    const originalCommit = transaction.commit.bind(transaction);
+    vi.spyOn(transaction, 'commit').mockImplementation(async (client) => {
+      signalCommit();
+      await commitGate;
+      await originalCommit(client);
+    });
+    const waitingRepository = new PostgresClaimRepository(
+      postgres, new PostgresClaimQuery(postgres), transaction,
+    );
+    const creating = waitingRepository.create(randomUUID(), promotionUuid, 'pending-commit');
+    let isSettled = false;
+    void creating.then(
+      () => { isSettled = true; },
+      () => { isSettled = true; },
+    );
+    try {
+      await commitReached;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(isSettled).toBe(false);
+      const claims = await pool.query<{ count: string }>(
+        'SELECT count(*) FROM claims WHERE promotion_uuid = $1', [promotionUuid],
+      );
+      expect(claims.rows[0].count).toBe('0');
+    } finally {
+      releaseCommit();
+    }
+    expect((await creating).kind).toBe('created');
+    const claims = await pool.query<{ count: string }>(
+      'SELECT count(*) FROM claims WHERE promotion_uuid = $1', [promotionUuid],
+    );
+    expect(claims.rows[0].count).toBe('1');
+  });
+
+  it('finaliza los reclamos pendientes antes de cerrar el repositorio', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 1, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    const closingRepository = new PostgresClaimRepository(
+      postgres, new PostgresClaimQuery(postgres), new PostgresTransactionQuery(),
+    );
+    const creating = closingRepository.create(randomUUID(), promotionUuid, 'closing');
+    await closingRepository.onModuleDestroy();
+    expect((await creating).kind).toBe('created');
+    await expect(closingRepository.create(randomUUID(), promotionUuid, 'late'))
+      .rejects.toThrow('No se pueden registrar reclamos durante el cierre');
+    const claims = await pool.query<{ count: string }>(
+      'SELECT count(*) FROM claims WHERE promotion_uuid = $1', [promotionUuid],
+    );
+    expect(claims.rows[0].count).toBe('1');
+  });
+
+  it('cierra el pool de NestJS después de confirmar el lote pendiente', async () => {
+    const promotionUuid = randomUUID();
+    await pool.query(
+      `INSERT INTO promotions (uuid, capacity, starts_at, ends_at, created_at)
+       VALUES ($1, 1, clock_timestamp() - interval '1 minute',
+         clock_timestamp() + interval '1 hour', clock_timestamp() - interval '1 hour')`,
+      [promotionUuid],
+    );
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(ConfigService)
+      .useValue(new ConfigService({
+        quarantineSeconds: 600,
+        postgresParameters: {
+          host: '127.0.0.1',
+          port: Number(port),
+          user,
+          password,
+          max: 10,
+          options: `-c search_path=${schema}`,
+        },
+      }))
+      .overrideProvider(ClaimWorker)
+      .useValue({})
+      .compile();
+    const app = module.createNestApplication();
+    await app.init();
+    const appRepository = app.get(PostgresClaimRepository);
+    const creating = appRepository.create(randomUUID(), promotionUuid, 'shutdown');
+    await app.close();
+    expect((await creating).kind).toBe('created');
+    const claims = await pool.query<{ count: string }>(
+      'SELECT count(*) FROM claims WHERE promotion_uuid = $1', [promotionUuid],
+    );
+    expect(claims.rows[0].count).toBe('1');
   });
 
   it('revierte el incremento de cupos cuando un reclamo duplicado no se inserta', async () => {
@@ -176,7 +488,11 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
       await client.query('SELECT uuid FROM promotions WHERE uuid = $1 FOR UPDATE', [
         promotionUuid,
       ]);
-      const creating = repository.create(randomUUID(), promotionUuid, 'late');
+      const creating = Promise.all([
+        repository.create(randomUUID(), promotionUuid, 'late'),
+        repository.create(randomUUID(), promotionUuid, 'late'),
+        repository.create(randomUUID(), promotionUuid, 'another-late'),
+      ]);
       let isWaiting = false;
       for (let attempt = 0; attempt < 40 && !isWaiting; attempt++) {
         const blocked = await pool.query<{ is_waiting: boolean }>(
@@ -196,7 +512,9 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
       );
       await client.query('COMMIT');
       transactionOpen = false;
-      expect((await creating).kind).toBe('promotion-not-active');
+      expect((await creating).map((result) => result.kind)).toEqual([
+        'promotion-not-active', 'promotion-not-active', 'promotion-not-active',
+      ]);
       const result = await pool.query<{ occupied_count: string; claims: string }>(
         `SELECT occupied_count,
            (SELECT count(*) FROM claims WHERE promotion_uuid = $1) AS claims

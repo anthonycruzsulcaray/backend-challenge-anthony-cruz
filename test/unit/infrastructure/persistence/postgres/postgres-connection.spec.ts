@@ -25,7 +25,7 @@ describe('Conexión de PostgreSQL', () => {
     expect(secondMainPool).toBe(mainPool);
     expect(otherPool).not.toBe(mainPool);
 
-    await postgresConfig.onModuleDestroy();
+    await postgresConfig.onApplicationShutdown();
 
     expect(mainPoolEnd).toHaveBeenCalledOnce();
     expect(otherPoolEnd).toHaveBeenCalledOnce();
@@ -49,7 +49,7 @@ describe('Conexión de PostgreSQL', () => {
       );
     } finally {
       logError.mockRestore();
-      await postgresConfig.onModuleDestroy();
+      await postgresConfig.onApplicationShutdown();
     }
   });
 });

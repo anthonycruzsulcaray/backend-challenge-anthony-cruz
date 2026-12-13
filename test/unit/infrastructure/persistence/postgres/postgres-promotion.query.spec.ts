@@ -48,7 +48,7 @@ describe('Consulta PostgreSQL de promociones', () => {
         ['promotion-uuid', 25, startsAt, endsAt, createdAt],
       );
     } finally {
-      await postgresConfig.onModuleDestroy();
+      await postgresConfig.onApplicationShutdown();
     }
   });
 
@@ -86,7 +86,7 @@ describe('Consulta PostgreSQL de promociones', () => {
         ['promotion-uuid'],
       );
     } finally {
-      await postgresConfig.onModuleDestroy();
+      await postgresConfig.onApplicationShutdown();
     }
   });
 });

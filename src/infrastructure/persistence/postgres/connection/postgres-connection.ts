@@ -1,9 +1,9 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Pool, type PoolConfig } from 'pg';
 
 @Injectable()
-export class PostgresConfig implements OnModuleDestroy {
+export class PostgresConfig implements OnApplicationShutdown {
   private readonly logger = new Logger(PostgresConfig.name);
   private readonly connections = new Map<string, Pool>();
   private readonly configParameters: PoolConfig;
@@ -40,7 +40,7 @@ export class PostgresConfig implements OnModuleDestroy {
     return connection;
   }
 
-  async onModuleDestroy(): Promise<void> {
+  async onApplicationShutdown(): Promise<void> {
     await Promise.all(
       Array.from(this.connections.values(), (connection) => connection.end()),
     );

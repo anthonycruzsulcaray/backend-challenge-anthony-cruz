@@ -72,6 +72,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: La cola de reclamos está saturada o la aplicación está cerrándose; intenta de nuevo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /claims/{claim_uuid}:
     get:
       summary: Consultar el estado de un reclamo
