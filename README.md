@@ -1,132 +1,470 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Backend challenge
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Backend en NestJS para el reto de cupos limitados, usando arquitectura **Clean Architecture** organizado exclusivamente en las capas `domain`, `application` e `infrastructure`.
+La API permite crear promociones, consultar su reporte, registrar reclamos y
+consultar su estado.
+Las confirmaciones y el procesamiento de vencimientos y cuarentenas se ejecutan
+en segundo plano.
+Se eligió PostgreSQL como única fuente de verdad: los bloqueos por promoción,
+la restricción de unicidad y las transacciones protegen los cupos y la cola
+frente a concurrencia y reinicios.
+Se utilizó IA como apoyo para analizar requisitos, implementar cambios y preparar
+pruebas; las verificaciones y sus limitaciones se indican a continuación.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Inicio rápido
 
-## Description
+Requisitos: Docker 24 o superior y Docker Compose. Desde la raíz del proyecto:
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+1. Crea `.env` a partir de `.env.example`, sin reemplazarlo si ya existe:
 
-## Project setup
+   ```powershell
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+   ```
 
-```bash
-$ npm install
+   En macOS o Linux: `test -f .env || cp .env.example .env`.
+
+2. Verifica que el SHA-256 de `provider/provider-image.tar` coincida con
+   `5d7d398a1a13085743a90351c96218a2b9a00502ff6c4afd32b265155253e734`.
+   Usa `Get-FileHash provider\provider-image.tar -Algorithm SHA256` en
+   PowerShell o `shasum -a 256 provider/provider-image.tar` en macOS o Linux.
+3. Si coincide, carga la imagen del provider e inicia todos los servicios desde
+   la raíz del proyecto:
+
+   PowerShell:
+
+   ```powershell
+   docker load -i provider\provider-image.tar
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+   macOS o Linux:
+
+   ```sh
+   docker load -i provider/provider-image.tar
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+4. Abre [Swagger UI](http://localhost:3000/docs) para consultar y probar la API.
+   Si cambiaste `PORT`, usa ese puerto. Para revisar errores, ejecuta
+   `docker compose logs --tail=100 api postgres provider`.
+
+Para detener los servicios sin borrar los datos, usa `docker compose down`.
+Consulta [Ejecución local con Docker](#ejecución-local-con-docker) para
+reconstrucciones, persistencia y respaldo.
+
+## Documentación de la API
+
+El contrato OpenAPI 3.0 con ejemplos está en `reto_tecnico_cupones.yaml`, la
+fuente única de la documentación. La API lo publica en `GET /openapi.yaml`;
+Swagger UI carga ese YAML directamente. Después de modificar el archivo,
+reinicia la API; si usas Docker, reconstruye la imagen de la API.
+
+### Visualizar la documentación localmente
+
+Con la API en ejecución, abre **http://localhost:3000/docs**. Swagger UI
+muestra las rutas y permite probarlas con **Try it out**; sus archivos se
+sirven localmente y la validación externa está desactivada. Las solicitudes
+realizadas desde la interfaz crean o modifican datos reales de la API.
+
+`/openapi.yaml` también permite descargar el contrato. Si la API usa otro
+puerto, reemplaza `3000` por el puerto configurado.
+
+## Consultar la API
+
+### Crear una promoción
+
+`POST /promotions`
+
+```json
+{
+  "capacity": 500,
+  "starts_at": "2026-12-15T10:00:00-05:00",
+  "ends_at": "2026-12-16T10:00:00-05:00"
+}
 ```
 
-## Compile and run the project
+La respuesta usa `promotion_uuid` para el identificador de la promoción, y
+`starts_at`, `ends_at` y `created_at` para sus fechas.
+Las fechas deben ser timestamps ISO 8601 válidos e incluir zona horaria:
+`Z` para UTC o un offset `±HH:MM`, como `-05:00`. La respuesta normaliza las
+fechas a UTC e incluye el identificador, capacidad, vigencia y estado inicial
+(`SCHEDULED`, `ACTIVE` o `EXPIRED`).
 
-```bash
-# development
-$ npm run start
+Los cuerpos de promociones y reclamos se validan con Zod antes de ejecutar el
+caso de uso. Un cuerpo inválido devuelve `400` con los errores en `message`;
+las reglas de negocio de la promoción permanecen en el dominio.
 
-# watch mode
-$ npm run start:dev
+### Reclamos
 
-# production mode
-$ npm run start:prod
+`POST /promotions/{promotion_uuid}/claims`
+
+```json
+{ "user_uuid": "24aff6bd-d557-49d5-875c-dc3090a8c233" }
 ```
 
-## Run tests
+`user_uuid` identifica a la persona y debe tener formato UUID. Se eliminan los
+espacios externos antes de validarlo y usarlo; la entrada original admite hasta
+256 caracteres y sigue siendo sensible a mayúsculas. Solo se admite un reclamo
+por persona y promoción, incluso si termina en `FAILED`. La columna `user_uuid`
+conserva el tipo `VARCHAR(256)` y los datos existentes no se modifican.
+El endpoint devuelve `201` con `claim_uuid`, `promotion_uuid`, `status` y `created_at`,
+sin esperar la respuesta del proveedor. Una promoción inexistente devuelve
+`404`; una promoción fuera de vigencia o un reclamo duplicado devuelve `409`.
+Si la cola está saturada o la aplicación se está cerrando, devuelve `503`;
+el cliente puede reintentar.
+`promotion_uuid`, `claim_uuid` y `user_uuid` deben tener formato UUID; las solicitudes con
+un formato inválido reciben `400`. Se eliminan los espacios externos antes de
+validar y usar el UUID; los espacios internos no son válidos. Un UUID válido
+que no corresponda a un registro almacenado recibe `404`.
 
-```bash
-# unit tests
-$ npm run test
+`GET /claims/{claim_uuid}` devuelve esos mismos campos y el estado actual:
 
-# e2e tests
-$ npm run test:e2e
+- `PENDING`: ocupa un cupo y espera confirmación del proveedor.
+- `WAITING`: está en lista de espera FIFO y no ocupa un cupo.
+- `CONFIRMED`: proveedor confirmó; el cupo sigue ocupado.
+- `FAILED`: proveedor rechazó o la promoción venció mientras esperaba.
 
-# test coverage
-$ npm run test:cov
+Los nombres `promotion_uuid`, `claim_uuid` y `created_at` pertenecen al
+contrato HTTP; dentro del código TypeScript se usan `promotionUuid`,
+`claimUuid` y `createdAt`. Los campos de solicitud usan `snake_case`:
+`starts_at`, `ends_at` y `user_uuid`. Un error HTTP conserva el formato
+predeterminado de NestJS, con `statusCode`.
+
+Al vencer, no se aceptan nuevos reclamos y los que aún esperan aparecen como
+`FAILED`. El trabajador persiste la transición en segundo plano, también tras
+un reinicio. Las confirmaciones `PENDING` continúan. Un rechazo mantiene el
+cupo en cuarentena durante `QUARANTINE_SECONDS` (600 segundos por defecto);
+al terminar se reasigna al primer reclamo en espera solo si la promoción sigue
+vigente, o se libera. Los errores transitorios se reintentan con la misma
+referencia del reclamo. El proveedor local pierde sus registros al reiniciarse,
+por lo que no ofrece garantía de deduplicación a través de su propio reinicio.
+Aunque su contrato documenta `200` para confirmaciones, el proveedor local
+también puede devolver `200` con estado `REJECTED`; se utiliza el estado del
+cuerpo validado en ese caso.
+
+`CONFIRMATION_PROVIDER_URL` configura el proveedor: en Compose se usa
+`http://provider:9000`; fuera de Docker, usa la dirección alcanzable desde la
+API (por ejemplo, `http://localhost:9000` si el puerto está publicado).
+La cuarentena debe ser un número entero positivo de segundos.
+
+PostgreSQL serializa las asignaciones por promoción y mantiene la unicidad con
+una restricción. Cada instancia agrupa en memoria los reclamos de una misma
+promoción, con una ventana de 25 ms y hasta 100 reclamos por transacción. La
+respuesta de creación se entrega solo después del commit; las solicitudes aún
+no persistidas pueden perderse si el proceso se interrumpe. Si el cliente no
+recibió una respuesta, un reintento puede devolver `409` si el commit anterior
+ya se realizó. La cola admite
+hasta 1 000 reclamos pendientes por promoción y 10 000 por instancia, incluidos
+los que se están procesando; al superar cualquiera de esos límites devuelve
+`503`. Las instancias siguen coordinándose mediante el bloqueo de PostgreSQL.
+Los índices cubren la lista FIFO, reclamos pendientes,
+cuarentenas y vencimientos; su rendimiento con grandes volúmenes todavía debe
+medirse con datos y carga representativos. El esquema debe migrarse antes de
+desplegar la API; los scripts de inicialización no actualizan volúmenes existentes.
+Si se interrumpe una conexión inactiva, el pool registra el error y puede abrir
+otra al recuperarse PostgreSQL; las operaciones que fallen durante la caída
+siguen notificando el error.
+
+### Reporte de una promoción
+
+`GET /promotions/{promotion_uuid}/report` devuelve los conteos de una promoción:
+
+```json
+{
+  "promotion_uuid": "c594673e-faa2-4c87-94f8-a207b827a999",
+  "confirmed": 1,
+  "pending": 1,
+  "waiting": 2,
+  "failed": 1,
+  "quarantined": 1
+}
 ```
 
-## Deployment
+`pending` incluye los reclamos reasignados que aún esperan confirmación.
+`quarantined` cuenta los cupos de reclamos fallidos que permanecen retenidos;
+esos reclamos también se incluyen en `failed`, por lo que ambos conteos se
+superponen. Un cupo se cuenta en cuarentena hasta que el trabajador procesa su
+liberación o reasignación, incluso si ya transcurrió el plazo configurado.
+Al vencer la promoción, los reclamos todavía almacenados en espera se cuentan
+como `failed` de inmediato, igual que en la consulta individual. El reporte se
+obtiene en una sola consulta a PostgreSQL.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Un UUID inválido devuelve `400` y una promoción inexistente devuelve `404`.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Estructura
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+```text
+migrations/             # Scripts de inicialización de PostgreSQL
+src/
+├── domain/             # Entidades y reglas de negocio independientes
+├── application/        # Casos de uso; orquestan el dominio
+└── infrastructure/     # Adaptadores externos y configuración de NestJS
+    ├── http/           # API HTTP y controladores
+    └── persistence/
+        └── postgres/   # Conexiones, constantes, entidades y consultas SQL
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+La dependencia fluye hacia adentro: `infrastructure` puede depender de
+`application`, y `application` puede depender de `domain`. `domain` no depende
+de ninguna otra capa. Los casos de uso no deben importar NestJS ni detalles de
+transporte o persistencia.
 
-## Observability
+## Convenciones de nombres
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+El código TypeScript interno usa `lowerCamelCase` para variables, parámetros y
+propiedades, por ejemplo `createdAt` y `promotionUuid`. Los cuerpos y las
+respuestas exitosas de la API HTTP usan `snake_case`, como `created_at` y
+`promotion_uuid`. PostgreSQL también usa `snake_case` para nombres de columnas.
+Los controladores y repositorios mapean esos formatos en los límites HTTP y de
+persistencia. Los errores HTTP mantienen el formato predeterminado de NestJS,
+incluido `statusCode`.
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+## Por qué se eligió Clean Architecture
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+Se eligió **Clean Architecture** para separar las reglas de negocio de los
+detalles técnicos. `domain` contiene las reglas de cupos y reclamos,
+`application` coordina los casos de uso y `infrastructure` implementa HTTP,
+PostgreSQL y el proveedor externo.
 
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
+Esto permite aislar cambios, facilitar las pruebas y reemplazar o evolucionar
+tecnologías sin modificar la lógica principal. La dirección de las dependencias
+es siempre hacia el dominio.
 
-```bash
-$ npx @nestjs/observe link
+## Decisiones, alternativas y supuestos
+
+- **Persistencia:** se eligió PostgreSQL como única fuente de verdad. Sus
+  transacciones, bloqueos y restricciones coordinan los cupos y la unicidad
+  incluso con varias instancias y tras reinicios.
+- **Alternativas descartadas:** no se incorporó MongoDB como copia de lectura;
+  añadiría sincronización y no resolvería la contención de escritura medida
+  al crear reclamos. También se descartaron dos optimizaciones de consultas
+  (pipelining y combinar bloqueo y reloj) porque no mejoraron la prueba de
+  carga. En su lugar se agrupan reclamos por promoción antes del commit.
+- **Supuestos del contrato:** `user_uuid` debe tener formato UUID; solo se permite un reclamo por persona
+  y promoción, incluso tras un fallo. Las fechas incluyen zona horaria. La
+  cuarentena predeterminada es de 600 segundos y puede configurarse.
+- **Integración:** la creación responde tras persistir, sin esperar al
+  proveedor. Los errores transitorios se reintentan con la misma referencia.
+  El proveedor local pierde sus registros al reiniciarse, por lo que su
+  deduplicación no está garantizada entre reinicios propios.
+- **Alcance de las mediciones:** las pruebas de carga documentadas más abajo
+  se realizaron localmente; queda pendiente repetirlas en un entorno
+  representativo con varias instancias.
+
+## Variables de entorno
+
+Los valores de `.env.example` son exclusivamente para desarrollo local; no
+uses sus credenciales en producción. Docker Compose carga `.env`
+automáticamente.
+
+| Variable | Uso y valor de ejemplo |
+| --- | --- |
+| `PORT` | Puerto de la API; `3000`. |
+| `POSTGRES_HOST` | Host de PostgreSQL para la API fuera de Docker; en Compose se fija a `postgres`. |
+| `POSTGRES_PORT` | Puerto PostgreSQL; en Compose publica `5434` en el host y la API usa el puerto interno `5432`. Fuera de Docker, configura el puerto accesible para la API. |
+| `POSTGRES_USER` | Usuario PostgreSQL para la API y el servicio local. |
+| `POSTGRES_PASSWORD` | Contraseña PostgreSQL para la API y el servicio local. |
+| `POSTGRES_POOL_MAX` | Máximo de conexiones del pool; `10` en Compose. Ajústalo según el límite de PostgreSQL y el número de instancias. |
+| `CONFIRMATION_PROVIDER_URL` | URL accesible desde la API; `http://provider:9000` en Compose y `http://localhost:9000` por defecto fuera de Docker. |
+| `QUARANTINE_SECONDS` | Duración de la cuarentena en segundos enteros positivos; `600` por defecto. |
+| `POSTGRES_DB` | Aparece en `.env.example`, pero el Compose raíz y la API usan el nombre fijo `limited_slots`; modificarla no cambia la base utilizada. |
+
+Las siguientes variables son exclusivas de las pruebas e2e aisladas; no
+configuran la API:
+
+| Variable | Uso y valor de ejemplo |
+| --- | --- |
+| `CLAIMS_TEST_POSTGRES_PORT` | Puerto PostgreSQL de pruebas; `55432`. Sin definirlo se omiten las pruebas que requieren PostgreSQL. |
+| `CLAIMS_TEST_POSTGRES_USER` | Usuario PostgreSQL de pruebas; `claimtest`. |
+| `CLAIMS_TEST_POSTGRES_PASSWORD` | Contraseña PostgreSQL de pruebas; `claimtest`. |
+| `CLAIMS_TEST_PROVIDER_URL` | URL del proveedor de pruebas; `http://127.0.0.1:19000`. Sin definirla se omite la prueba con el proveedor real. |
+
+## Uso de IA
+
+Se utilizó IA como apoyo para analizar el enunciado y el proveedor, implementar
+cambios y preparar pruebas. Los resultados y las limitaciones de las
+verificaciones realizadas se describen en [Pruebas](#pruebas).
+
+## Ejecución local con Docker
+
+Se requiere Docker 24 o superior con el complemento Docker Compose. Ejecuta los
+comandos desde la raíz del repositorio. La creación de `.env` y la puesta en
+marcha están en [Inicio rápido](#inicio-rápido); Docker Compose carga `.env`
+automáticamente. En ese flujo, ambos pasos usan el Compose raíz para que el
+provider y la API compartan red. No hace falta iniciar además
+`provider/docker-compose.yml`, que es para ejecutar el provider por separado.
+Los valores de `.env.example` son solo para desarrollo local; no uses esas
+credenciales en producción.
+
+La API queda disponible en `http://localhost:3000`. PostgreSQL conserva los
+datos en el volumen `postgres_data` y publica el puerto `5434` del host hacia
+el puerto `5432` del contenedor. Puedes conectarte desde el host a
+`localhost:5434`; la API se conecta dentro de Docker usando
+`postgres:5432`. Cambia `POSTGRES_PORT` en `.env` si necesitas otro puerto host.
+Compose genera los nombres de los contenedores a partir del proyecto y del
+servicio; la API se puede localizar en la red de Compose como `api`.
+Para abrir una consola de PostgreSQL con los valores configurados, usa
+`docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`.
+El proveedor está disponible para la API en `http://provider:9000`.
+
+### Recrear servicios después de cambios
+
+- Si cambió el código de la API o el `Dockerfile`, reconstruye y recrea solo la
+  API con `docker compose up -d --build api`. Para una compilación sin caché,
+  ejecuta antes `docker compose build --no-cache api`.
+- Si cambió `.env` o `docker-compose.yml`, aplica la nueva configuración con
+  `docker compose up -d --force-recreate`.
+- Si cambiaron el código y la configuración, ejecuta
+  `docker compose up -d --build --force-recreate`.
+- Si cambió la imagen base de PostgreSQL, actualízala con
+  `docker compose pull postgres` y después ejecuta
+  `docker compose up -d --force-recreate postgres`.
+
+Recrear los contenedores no elimina el volumen de PostgreSQL. El nombre fijo
+`limited_slots`, las variables `POSTGRES_USER` y `POSTGRES_PASSWORD`, así como
+los scripts de inicialización, solo configuran una base cuando el volumen está
+vacío. Cambiar las credenciales no modifica un volumen ya inicializado. Compose
+monta `migrations/001_create_promotions.sql` y
+`migrations/002_create_claims.sql` para inicializar una base vacía. Cada archivo
+contiene la tabla, sus restricciones y sus índices; no se ejecutan de nuevo
+sobre un volumen existente.
+
+No hay un procedimiento automático de actualización para bases existentes.
+Antes de actualizar la API, deténla, respalda la base y revisa su esquema y
+datos. Aplicar los scripts de creación sobre tablas existentes no la actualiza.
+
+### Respaldo y actualización de una base existente
+
+1. Detén todas las instancias de la API y cualquier otro escritor. En el Compose
+   local, `docker compose stop api` detiene únicamente la API.
+2. Crea y verifica un respaldo fuera del repositorio. Por ejemplo, en
+   PowerShell, comprueba primero que `..\limited_slots.backup` no exista y
+   ejecuta:
+
+   ```powershell
+   if (Test-Path ..\limited_slots.backup) { throw 'El respaldo ya existe.' }
+   @'
+   set -eu
+   pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/limited_slots.backup
+   pg_restore -l /tmp/limited_slots.backup > /dev/null
+   '@ | docker compose exec -T postgres sh -s
+   if ($LASTEXITCODE -ne 0) { throw 'Falló la creación o lectura del respaldo.' }
+   docker compose cp postgres:/tmp/limited_slots.backup ..\limited_slots.backup
+   if ($LASTEXITCODE -ne 0) { throw 'Falló la copia del respaldo.' }
+   ```
+
+   El respaldo contiene datos de usuarios: protégelo y no lo subas a Git.
+   `pg_restore -l` comprueba su índice, no sustituye una restauración de prueba.
+   Restaura una copia en una base **aislada y vacía**, con `pg_restore
+   --exit-on-error`, y verifica el esquema y los conteos antes de continuar.
+3. Compara tablas, columnas, tipos, restricciones, índices y la identidad de
+   `queue_number` con `001_create_promotions.sql` y `002_create_claims.sql`.
+   La base local inspeccionada coincidía con el esquema actual y no requería
+   cambios. Si otra base difiere, prepara y prueba una migración específica
+   antes de actualizar: no ejecutes los scripts iniciales sobre tablas existentes
+   ni elimines el volumen. Conserva el respaldo hasta validar la aplicación.
+4. Una vez verificados el esquema y el respaldo, actualiza la API y comprueba
+   las consultas y reclamos. Ante errores, detén los escritores y restaura el
+   respaldo únicamente en un destino revisado; restaurarlo sobre datos nuevos
+   podría sobrescribir trabajo posterior.
+
+`docker compose down -v` sí elimina el volumen y todos sus datos;
+úsalo únicamente si quieres reiniciar la base desde cero:
+
+```sh
+docker compose down -v
+docker compose up -d --force-recreate
 ```
 
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+La configuración PostgreSQL se carga desde `src/app.properties.ts` mediante
+`ConfigModule`. Para iniciar la API fuera de Docker, configura `POSTGRES_HOST`,
+`POSTGRES_PORT`, `POSTGRES_USER` y `POSTGRES_PASSWORD`; también puedes ajustar
+`POSTGRES_POOL_MAX`. El nombre de la base se define como constante
+`POSTGRES_DATABASE_NAMES.LIMITED_SLOTS` y debe existir en PostgreSQL. Dentro de Compose, la
+base inicializada es `limited_slots` y la API usa el host `postgres` y el
+puerto interno `5432`. La infraestructura mantiene un pool por nombre de base
+de datos y NestJS cierra todos los pools durante el apagado de la aplicación.
 
-Or do it by hand:
+## Pruebas
 
 ```bash
-$ npm install @nestjs/observe
+npm test
+npm run test:e2e
+npm run build
+npm run lint
 ```
 
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
+Las pruebas relacionadas con reclamos y su procesamiento ya están incluidas:
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+- `test/unit/application/use-cases/process-claim-work.use-case.spec.ts`
+  verifica que los errores del proveedor mantengan el reclamo pendiente y
+  programen un reintento.
+- `test/claims.e2e-spec.ts` verifica la creación y consulta HTTP de reclamos,
+  la validación de solicitudes y UUID, la normalización de `user_uuid` y el
+  mapeo de errores en español.
+- `test/claims-postgres.e2e-spec.ts` verifica con PostgreSQL la unicidad,
+  la asignación concurrente sin sobreasignación, la lista FIFO, la cuarentena,
+  el vencimiento, la recuperación de reservas, la confirmación de pendientes y
+  el flujo HTTP completo con un proveedor simulado. También comprueba la
+  reasignación automática del trabajador tras un rechazo, el procesamiento
+  simultáneo de cuarentenas y reclamos, y la reversión transaccional ante un
+  error al liberar un cupo. El reporte se comprueba sin reclamos, con todos los
+  estados, después de una reasignación y al vencer la promoción.
 
-## Resources
+### Pruebas e2e con servicios locales aislados
 
-Check out a few resources that may come in handy when working with NestJS:
+Las variables `CLAIMS_TEST_*` de `.env.example` se usan solo en las pruebas;
+Vitest las carga desde `.env`, sin cambiar la configuración de la API. Sus
+valores apuntan a PostgreSQL en `127.0.0.1:55432` y al proveedor en
+`http://127.0.0.1:19000`. Para ejecutar todas las pruebas e2e:
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+```powershell
+docker compose -p cupos-pruebas -f docker-compose.test.yml up -d --wait
+npm run test:e2e
+docker compose -p cupos-pruebas -f docker-compose.test.yml stop
+```
 
-## Support
+En Windows, usa `npm.cmd` si PowerShell bloquea `npm.ps1`. Los servicios de
+prueba son independientes de los de la aplicación; PostgreSQL guarda sus datos
+temporalmente en memoria. Al detenerlo se pierden sus datos. Las pruebas crean
+y eliminan sus propios esquemas y la prueba del proveedor crea una confirmación.
+No apuntes estas variables a una base ni a un proveedor con datos importantes.
+Si `CLAIMS_TEST_POSTGRES_PORT` no está definido, se omiten las pruebas con
+PostgreSQL; si `CLAIMS_TEST_PROVIDER_URL` no está definido, se omite además la
+prueba con el proveedor real. El puerto del proveedor en el Compose de pruebas
+es fijo; el de PostgreSQL se configura mediante `CLAIMS_TEST_POSTGRES_PORT`.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+### Prueba de carga
 
-## Stay in touch
+Con la imagen del proveedor ya cargada, crea un Compose **aislado** con una
+base y proveedor descartables. Antes, comprueba que no existan el proyecto
+`cupos-carga`, su volumen `cupos-carga_postgres_data` ni servicios usando los
+puertos elegidos. Por ejemplo, en PowerShell:
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+```powershell
+$env:PORT = '13031'
+$env:POSTGRES_PORT = '15543'
+docker compose -p cupos-carga up -d --build --wait
+npm run test:load -- http://127.0.0.1:13031
+docker compose -p cupos-carga down
+```
 
-## License
+El volumen del proyecto de prueba permanece después de `down`; revísalo antes
+de eliminarlo. La URL debe apuntar a la API aislada publicada en ese puerto. La prueba crea
+una promoción y hasta 36 000 reclamos: intenta 300 solicitudes por segundo
+durante dos minutos y exige que todas respondan en menos de un segundo. Se
+detiene si alcanza 300 solicitudes simultáneas o si el generador se atrasa más
+de un segundo. Muestra latencias, tasa y errores y devuelve código no cero si
+no se cumple el objetivo. **No la ejecutes contra datos importantes.**
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+En tres pruebas consecutivas de la optimización, con PostgreSQL en un
+volumen Docker persistente y `fsync` y `synchronous_commit` activos, se
+completaron 36 000 solicitudes por prueba sin errores ni respuestas de un
+segundo o más. La primera tuvo p95 de 51,78 ms y máximo de 148,88 ms; la segunda,
+con los datos de la primera aún presentes, tuvo p95 de 49,70 ms y máximo de
+90,53 ms. La tercera, con el código final y datos acumulados, tuvo p95 de
+48,52 ms y máximo de 85,57 ms. También se verificó la persistencia tras
+reiniciar PostgreSQL y la API. Estos resultados corresponden al entorno local
+medido y no garantizan la misma latencia en otros equipos o despliegues.
