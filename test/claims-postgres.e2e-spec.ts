@@ -253,7 +253,7 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
       );
       await request(app.getHttpServer())
         .post(`/promotions/${promotion_uuid}/claims`)
-        .send({ user_uuid: 'overflow' })
+        .send({ user_uuid: randomUUID() })
         .expect(503)
         .expect(({ body }) => {
           expect(body).toMatchObject({
@@ -488,6 +488,10 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
       await client.query('SELECT uuid FROM promotions WHERE uuid = $1 FOR UPDATE', [
         promotion_uuid,
       ]);
+      const backend = await client.query<{ process_id: number }>(
+        'SELECT pg_backend_pid() AS process_id',
+      );
+      if (!backend.rows[0]) throw new Error('No se obtuvo el PID de PostgreSQL.');
       const creating = Promise.all([
         repository.create(randomUUID(), promotion_uuid, 'late'),
         repository.create(randomUUID(), promotion_uuid, 'late'),
@@ -500,7 +504,7 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
              SELECT 1 FROM pg_stat_activity
              WHERE $1 = ANY(pg_blocking_pids(pid))
            ) AS is_waiting`,
-          [client.processID],
+          [backend.rows[0].process_id],
         );
         isWaiting = blocked.rows[0].is_waiting;
         if (!isWaiting) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -880,23 +884,23 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
       for (let index = 0; index < 4; index++) {
         const created = await request(app.getHttpServer())
           .post(`/promotions/${promotion_uuid}/claims`)
-          .send({ user_uuid: `report-person-${index}` })
+          .send({ user_uuid: randomUUID() })
           .expect(201);
         claimUuids.push(created.body.claim_uuid);
       }
       const confirmed = await work.reserve();
-      expect(confirmed?.claim_uuid).toBe(claimUuids[0]);
+      expect(confirmed?.claimUuid).toBe(claimUuids[0]);
       if (!confirmed) throw new Error('No se pudo reservar el reclamo.');
       await work.complete(confirmed, 'CONFIRMED', 600);
       const rejected = await work.reserve();
-      expect(rejected?.claim_uuid).toBe(claimUuids[1]);
+      expect(rejected?.claimUuid).toBe(claimUuids[1]);
       if (!rejected) throw new Error('No se pudo reservar el reclamo.');
       await work.complete(rejected, 'REJECTED', 600);
 
       const otherPromotion = await createPromotion();
       await request(app.getHttpServer())
         .post(`/promotions/${otherPromotion.body.promotion_uuid}/claims`)
-        .send({ user_uuid: 'other-promotion' })
+        .send({ user_uuid: randomUUID() })
         .expect(201);
       expect((await report()).body).toEqual({
         promotion_uuid,
@@ -959,7 +963,7 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
     try {
       await request(app.getHttpServer())
         .post('/promotions/identificador/claims')
-        .send({ user_uuid: 'http-user' })
+        .send({ user_uuid: randomUUID() })
         .expect(400);
       await request(app.getHttpServer())
         .get('/claims/identificador')
@@ -977,7 +981,7 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
         .post(
           `/promotions/${response.body.promotion_uuid}/claims`,
         )
-        .send({ user_uuid: 'http-user' })
+        .send({ user_uuid: randomUUID() })
         .expect(201);
       expect(created.body.status).toBe('PENDING');
 
@@ -996,6 +1000,8 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
   }, 15_000);
 
   it('reasigna automáticamente después de un rechazo y confirma al primero en espera', async () => {
+    const firstUserUuid = randomUUID();
+    const secondUserUuid = randomUUID();
     let resolveRejection: () => void = () => {
       throw new Error('La confirmación todavía no está preparada.');
     };
@@ -1004,7 +1010,7 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
     });
     const confirm = vi.fn(
       async ({ userUuid }: { userUuid: string }): Promise<'CONFIRMED' | 'REJECTED'> =>
-        userUuid === 'worker-first' ? rejection : 'CONFIRMED',
+        userUuid === firstUserUuid ? rejection : 'CONFIRMED',
     );
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PostgresConfig)
@@ -1027,11 +1033,11 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
         .expect(201);
       const first = await request(app.getHttpServer())
         .post(`/promotions/${promotion.body.promotion_uuid}/claims`)
-        .send({ user_uuid: 'worker-first' })
+        .send({ user_uuid: firstUserUuid })
         .expect(201);
       const second = await request(app.getHttpServer())
         .post(`/promotions/${promotion.body.promotion_uuid}/claims`)
-        .send({ user_uuid: 'worker-second' })
+        .send({ user_uuid: secondUserUuid })
         .expect(201);
       expect(first.body.status).toBe('PENDING');
       expect(second.body.status).toBe('WAITING');
@@ -1087,7 +1093,7 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
           .expect(201);
         const created = await request(app.getHttpServer())
           .post(`/promotions/${promotion.body.promotion_uuid}/claims`)
-          .send({ user_uuid: 'provider-integration-user' })
+          .send({ user_uuid: randomUUID() })
           .expect(201);
         let status = 'PENDING';
         for (

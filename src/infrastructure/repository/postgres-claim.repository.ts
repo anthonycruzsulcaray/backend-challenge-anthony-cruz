@@ -11,10 +11,8 @@ import type {
 } from '../../domain/claim/repository/claim.repository.ts';
 import { POSTGRES_DATABASE_NAMES } from '../persistence/postgres/constants/postgres.constants.ts';
 import { PostgresConfig } from '../persistence/postgres/connection/postgres-connection.ts';
-import {
-  PostgresClaimQuery,
-  type PostgresClaimInsert,
-} from '../persistence/postgres/query/postgres-claim.query.ts';
+import type { PostgresClaimInsert } from '../persistence/postgres/entity/postgres-claim.entity.ts';
+import { PostgresClaimQuery } from '../persistence/postgres/query/postgres-claim.query.ts';
 import { PostgresTransactionQuery } from '../persistence/postgres/query/postgres-transaction.query.ts';
 
 interface PendingClaim {

@@ -1,29 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
-import type { Claim } from '../../../../domain/claim/entity/claim.entity.ts';
 import { POSTGRES_DATABASE_NAMES } from '../constants/postgres.constants.ts';
 import { PostgresConfig } from '../connection/postgres-connection.ts';
-
-export interface PostgresClaimRow {
-  uuid: string;
-  promotion_uuid: string;
-  user_uuid: string;
-  status: Claim['status'];
-  created_at: Date;
-}
-
-export interface PostgresPromotionClaimRow {
-  capacity: string;
-  occupied_count: string;
-  starts_at: Date;
-  ends_at: Date;
-}
-
-export interface PostgresClaimInsert {
-  uuid: string;
-  userUuid: string;
-  status: 'PENDING' | 'WAITING';
-}
+import type {
+  PostgresClaimInsert,
+  PostgresClaimRow,
+  PostgresExistingClaimUserRow,
+} from '../entity/postgres-claim.entity.ts';
+import type {
+  PostgresCurrentTimeRow,
+  PostgresPromotionActiveRow,
+  PostgresPromotionClaimRow,
+} from '../entity/postgres-promotion.entity.ts';
 
 @Injectable()
 export class PostgresClaimQuery {
@@ -55,7 +43,7 @@ export class PostgresClaimQuery {
   }
 
   currentTime(client: PoolClient) {
-    return client.query<{ now: Date }>('SELECT clock_timestamp() AS now');
+    return client.query<PostgresCurrentTimeRow>('SELECT clock_timestamp() AS now');
   }
 
   findExistingUsers(
@@ -63,7 +51,7 @@ export class PostgresClaimQuery {
     promotionUuid: string,
     userUuids: string[],
   ) {
-    return client.query<{ user_uuid: string }>(
+    return client.query<PostgresExistingClaimUserRow>(
       'SELECT user_uuid FROM claims WHERE promotion_uuid = $1 AND user_uuid = ANY($2::text[])',
       [promotionUuid, userUuids],
     );
@@ -95,7 +83,7 @@ export class PostgresClaimQuery {
   }
 
   isPromotionActive(client: PoolClient, promotionUuid: string) {
-    return client.query<{ is_active: boolean }>(
+    return client.query<PostgresPromotionActiveRow>(
       `SELECT starts_at <= clock_timestamp() AND ends_at > clock_timestamp() AS is_active
        FROM promotions WHERE uuid = $1`,
       [promotionUuid],

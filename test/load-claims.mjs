@@ -1,4 +1,5 @@
 import { performance } from 'node:perf_hooks';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const target = process.argv[2];
@@ -58,7 +59,7 @@ for (let index = 0; index < totalRequests; index++) {
     fetch(`${baseUrl}/promotions/${promotion_uuid}/claims`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ user_uuid: `prueba-carga-${index}` }),
+      body: JSON.stringify({ user_uuid: randomUUID() }),
       signal: AbortSignal.timeout(15_000),
     })
       .then(async (response) => {

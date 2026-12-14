@@ -2,16 +2,10 @@ import { Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { POSTGRES_DATABASE_NAMES } from '../constants/postgres.constants.ts';
 import { PostgresConfig } from '../connection/postgres-connection.ts';
-import type { PostgresPromotionEntity } from '../entity/postgres-promotion.entity.ts';
-
-export interface PostgresPromotionReportRow {
-  promotion_uuid: string;
-  confirmed: string;
-  pending: string;
-  waiting: string;
-  failed: string;
-  quarantined: string;
-}
+import type {
+  PostgresPromotionEntity,
+  PostgresPromotionReportRow,
+} from '../entity/postgres-promotion.entity.ts';
 
 @Injectable()
 export class PostgresPromotionQuery {

@@ -55,6 +55,10 @@ entidades de dominio.
 
 ## Persistencia PostgreSQL
 
+- Define las interfaces, clases y tipos que representan datos de persistencia
+  PostgreSQL, incluidas las filas y parámetros compuestos de consulta, en
+  `src/infrastructure/persistence/postgres/entity/`, agrupados por recurso.
+  Las clases de consulta los importan; no los declares en `query/`.
 - Ubica las sentencias SQL y su ejecución en
   `src/infrastructure/persistence/postgres/query/`; no declares ni ejecutes SQL
   directamente en `src/infrastructure/repository/`, incluidos los comandos
