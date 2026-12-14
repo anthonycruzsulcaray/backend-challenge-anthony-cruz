@@ -54,6 +54,58 @@ Para detener los servicios sin borrar los datos, usa `docker compose down`.
 Consulta [Ejecución local con Docker](#ejecución-local-con-docker) para
 reconstrucciones, persistencia y respaldo.
 
+### Interfaz web
+
+Requisitos: Node.js 20.19 o superior dentro de la versión 20, o Node.js
+22.12 o superior; npm; y el backend en ejecución como se indica en
+[Inicio rápido](#inicio-rápido).
+
+Desde la raíz del proyecto, abre otra terminal y ejecuta:
+
+```powershell
+cd frontend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd install
+npm.cmd run dev
+```
+
+En macOS o Linux:
+
+```sh
+cd frontend
+test -f .env || cp .env.example .env
+npm install
+npm run dev
+```
+
+Abre en el navegador la dirección que muestra Vite, normalmente
+<http://localhost:5173>. Mantén esa terminal abierta mientras uses la web.
+La interfaz se conecta por defecto a `http://localhost:3000`; si la API usa
+otra dirección o puerto, cambia `VITE_API_URL` en `frontend/.env` y reinicia
+Vite. El archivo se crea solo si todavía no existe.
+
+Para usar la web:
+
+1. En **Crear promoción**, indica la cantidad de cupos y las fechas de inicio
+   y fin. El inicio debe estar en el futuro y el fin debe ser posterior.
+   Las fechas usan la zona horaria del dispositivo.
+2. Espera al inicio de la promoción para **Registrar reclamo**. El identificador
+   de la promoción se completa automáticamente después de crearla; también
+   puedes ingresar uno existente. Introduce el UUID del usuario, por ejemplo
+   `24aff6bd-d557-49d5-875c-dc3090a8c233`. Solo se permite un reclamo por
+   usuario y promoción.
+3. En **Estado del reclamo**, consulta su identificador, completado
+   automáticamente al registrarlo. La confirmación es asíncrona: vuelve a
+   consultar para ver cambios en el estado.
+4. En **Reporte de promoción**, consulta el identificador de la promoción
+   para ver los conteos de reclamos y los cupos en cuarentena.
+
+Las operaciones de creación modifican datos reales. Guarda los identificadores
+si necesitas consultarlos después de cerrar o recargar la página.
+Para detener la web, pulsa `Ctrl+C` en la terminal de Vite; esto no detiene
+el backend. Para detener también el backend, ejecuta `docker compose down`
+desde la raíz del proyecto, sin borrar los datos.
+
 ## Documentación de la API
 
 El contrato OpenAPI 3.0 con ejemplos está en `reto_tecnico_cupones.yaml`, la
