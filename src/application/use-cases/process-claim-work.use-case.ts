@@ -17,11 +17,12 @@ export class ProcessClaimWorkUseCase {
 
     let status: 'CONFIRMED' | 'REJECTED';
     try {
-      status = await this.confirmationProvider.confirm({
+      const request = {
         claimUuid: work.claimUuid,
         promotionUuid: work.promotionUuid,
         userUuid: work.userUuid,
-      });
+      };
+      status = await this.confirmationProvider.confirm(request);
     } catch (error) {
       await this.workRepository.retry(work);
       throw error;

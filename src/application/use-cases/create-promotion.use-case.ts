@@ -1,12 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import type { CreatePromotion as CreatePromotion } from '../../domain/promotion/entity/create-promotion-input.entity.ts';
 import { Promotion } from '../../domain/promotion/entity/promotion.entity.ts';
 import type { PromotionRepository } from '../../domain/promotion/repository/promotion.repository.ts';
-
-export interface CreatePromotionInput {
-  capacity: number;
-  startsAt: Date;
-  endsAt: Date;
-}
 
 export class CreatePromotionUseCase {
   constructor(
@@ -15,12 +10,15 @@ export class CreatePromotionUseCase {
     private readonly getCurrentTime: () => Date = () => new Date(),
   ) {}
 
-  async execute(input: CreatePromotionInput): Promise<Promotion> {
-    const promotion = Promotion.create({
-      ...input,
+  async execute(input: CreatePromotion): Promise<Promotion> {
+    const promotionProperties = {
       uuid: this.generateUuid(),
+      capacity: input.capacity,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
       createdAt: this.getCurrentTime(),
-    });
+    };
+    const promotion = Promotion.create(promotionProperties);
 
     await this.promotionRepository.save(promotion);
 

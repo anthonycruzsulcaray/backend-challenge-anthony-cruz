@@ -17,7 +17,7 @@ export class Promotion {
     readonly startsAt: Date,
     readonly endsAt: Date,
     readonly createdAt: Date,
-  ) {}
+  ) { }
 
   static create(properties: PromotionProperties): Promotion {
     if (properties.uuid.trim().length === 0) {
@@ -26,10 +26,7 @@ export class Promotion {
       );
     }
 
-    if (
-      !Number.isSafeInteger(properties.capacity) ||
-      properties.capacity <= 0
-    ) {
+    if (!Number.isSafeInteger(properties.capacity) || properties.capacity <= 0) {
       throw new InvalidPromotionError(
         'La capacidad de la promoción debe ser un entero positivo.',
       );

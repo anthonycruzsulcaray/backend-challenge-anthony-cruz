@@ -15,14 +15,15 @@ export class HttpConfirmationProvider implements ConfirmationProvider {
     const timeoutMs = this.configService.getOrThrow<number>(
       'confirmationProvider.timeoutMs',
     );
+    const requestBody = JSON.stringify({
+      claim_ref: input.claimUuid,
+      user_id: input.userUuid,
+      promo_id: input.promotionUuid,
+    });
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        claim_ref: input.claimUuid,
-        user_id: input.userUuid,
-        promo_id: input.promotionUuid,
-      }),
+      body: requestBody,
       signal: AbortSignal.timeout(timeoutMs),
     });
 

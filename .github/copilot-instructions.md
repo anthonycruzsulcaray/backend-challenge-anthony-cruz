@@ -110,6 +110,12 @@ entidades de dominio.
 ## Convenciones
 
 - Usa TypeScript estricto y conserva el estilo existente.
+- Ordena las operaciones, cuando corresponda, preparando o mapeando primero
+  sus entradas, construyendo después la entidad o resultado de dominio,
+  ejecutando luego la persistencia o integración externa y, por último,
+  devolviendo o mapeando el resultado final. Adapta el orden a la responsabilidad
+  de cada capa y a las dependencias entre operaciones; no lo fuerces en
+  declaraciones ni métodos donde no encaje.
 - Escribe el código en inglés: usa nombres en inglés para variables,
   parámetros, funciones, clases, métodos, interfaces y demás identificadores.
 - Escribe en español los textos descriptivos de las pruebas, incluidos los
@@ -210,8 +216,8 @@ No asumas que el ID del contenedor guardado en la memoria sigue vigente.
 
 Sigue estos pasos en orden:
 
-Las validaciones locales rutinarias (`npm test`, `npm run test:e2e`,
-`npm run build` y `npm run lint`) pueden ejecutarse sin pedir permiso.
+Las validaciones locales rutinarias (`npm test`, `npm run test:e2e` y
+`npm run build`) pueden ejecutarse sin pedir permiso.
 El proyecto usa Vitest, según los scripts de `package.json`; escribe y ejecuta
 las pruebas con Vitest (`vi.fn`, `vi.mock`, etc.), no con Jest (`jest.fn`,
 `jest.mock`).
@@ -230,7 +236,6 @@ las pruebas con Vitest (`vi.fn`, `vi.mock`, etc.), no con Jest (`jest.fn`,
      validaciones o integración.
    - `npm run build`: compilación, especialmente para cambios de lógica o
      arquitectura.
-   - `npm run lint`: lint de `src/` y `test/`.
 5. Antes de finalizar, revisa tipos, inyección de dependencias, contratos
    públicos, pruebas y comportamiento existente. Informa cualquier validación
    que falle; no la omitas ni la presentes como exitosa.

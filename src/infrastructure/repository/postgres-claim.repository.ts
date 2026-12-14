@@ -56,15 +56,18 @@ export class PostgresClaimRepository
   async find(uuid: string): Promise<Claim | null> {
     const result = await this.claimQuery.find(uuid);
     const row = result.rows[0];
-    return row
-      ? Claim.create({
-          uuid: row.uuid,
-          promotionUuid: row.promotion_uuid,
-          userUuid: row.user_uuid,
-          status: row.status,
-          createdAt: row.created_at,
-        })
-      : null;
+    if (!row) {
+      return null;
+    }
+
+    const claimProperties = {
+      uuid: row.uuid,
+      promotionUuid: row.promotion_uuid,
+      userUuid: row.user_uuid,
+      status: row.status,
+      createdAt: row.created_at,
+    };
+    return Claim.create(claimProperties);
   }
 
   create(

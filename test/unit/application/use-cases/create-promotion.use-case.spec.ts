@@ -7,21 +7,27 @@ describe('Caso de uso: crear promoción', () => {
     const save = vi
       .fn<(promotion: Promotion) => Promise<void>>()
       .mockResolvedValue();
-    const now = new Date('2026-01-01T00:00:00.000Z');
-    const useCase = new CreatePromotionUseCase(
-      { save },
-      () => 'promotion-1',
-      () => now,
-    );
-
-    const promotion = await useCase.execute({
+    const createdAt = new Date('2026-01-01T00:00:00.000Z');
+    const input = {
       capacity: 25,
       startsAt: new Date('2026-01-02T00:00:00.000Z'),
       endsAt: new Date('2026-01-03T00:00:00.000Z'),
-    });
+    };
+    const useCase = new CreatePromotionUseCase(
+      { save },
+      () => 'promotion-1',
+      () => createdAt,
+    );
 
-    expect(promotion.uuid).toBe('promotion-1');
-    expect(promotion.capacity).toBe(25);
+    const promotion = await useCase.execute(input);
+
+    expect(promotion).toEqual({
+      uuid: 'promotion-1',
+      capacity: input.capacity,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      createdAt,
+    });
     expect(save).toHaveBeenCalledWith(promotion);
   });
 });

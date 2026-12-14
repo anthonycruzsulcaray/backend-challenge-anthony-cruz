@@ -13,7 +13,9 @@ export class PostgresPromotionRepository
   constructor(private readonly promotionQuery: PostgresPromotionQuery) {}
 
   async save(promotion: Promotion): Promise<void> {
-    await this.promotionQuery.insert(toPostgresPromotionEntity(promotion));
+    const postgresPromotion = toPostgresPromotionEntity(promotion);
+
+    await this.promotionQuery.insert(postgresPromotion);
   }
 
   async findReport(promotionUuid: string): Promise<PromotionReport | null> {
