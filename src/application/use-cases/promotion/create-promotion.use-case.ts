@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { CreatePromotion as CreatePromotion } from '../../domain/promotion/entity/create-promotion-input.entity.ts';
-import { Promotion } from '../../domain/promotion/entity/promotion.entity.ts';
-import type { PromotionRepository } from '../../domain/promotion/repository/promotion.repository.ts';
+import type { CreatePromotion } from '../../../domain/promotion/entity/create-promotion-input.entity.ts';
+import { Promotion } from '../../../domain/promotion/entity/promotion.entity.ts';
+import type { PromotionRepository } from '../../../domain/promotion/repository/promotion.repository.ts';
 
 export class CreatePromotionUseCase {
   constructor(

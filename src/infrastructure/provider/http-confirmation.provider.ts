@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ConfirmationRequest } from '../../domain/claim/entity/confirmation-request.entity.ts';
+import { ConfirmationStatus } from '../../domain/claim/entity/confirmation-status.entity.ts';
 import type { ConfirmationProvider } from '../../domain/claim/repository/confirmation-provider.ts';
 
 @Injectable()
 export class HttpConfirmationProvider implements ConfirmationProvider {
   constructor(private readonly configService: ConfigService) {}
 
-  async confirm(input: ConfirmationRequest): Promise<'CONFIRMED' | 'REJECTED'> {
+  async confirm(input: ConfirmationRequest): Promise<ConfirmationStatus> {
     const url = new URL(
       '/v1/confirmations',
       this.configService.getOrThrow<string>('confirmationProvider.url'),
@@ -40,8 +41,9 @@ export class HttpConfirmationProvider implements ConfirmationProvider {
       !('claim_ref' in body) ||
       body.claim_ref !== input.claimUuid ||
       !('status' in body) ||
-      (body.status !== 'CONFIRMED' && body.status !== 'REJECTED') ||
-      (response.status === 422 && body.status !== 'REJECTED')
+      (body.status !== ConfirmationStatus.CONFIRMED &&
+        body.status !== ConfirmationStatus.REJECTED) ||
+      (response.status === 422 && body.status !== ConfirmationStatus.REJECTED)
     ) {
       throw new Error('La respuesta del proveedor de confirmaciones no es válida.');
     }

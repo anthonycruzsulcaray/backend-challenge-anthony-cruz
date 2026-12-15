@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CreatePromotionUseCase } from '../../../../src/application/use-cases/create-promotion.use-case.ts';
+import { CreatePromotionUseCase } from '../../../../src/application/use-cases/promotion/create-promotion.use-case.ts';
 import type { Promotion } from '../../../../src/domain/promotion/entity/promotion.entity.ts';
 
 describe('Caso de uso: crear promoción', () => {

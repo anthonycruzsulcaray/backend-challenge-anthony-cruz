@@ -5,10 +5,8 @@ import {
 } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { Claim } from '../../domain/claim/entity/claim.entity.ts';
-import type {
-  ClaimRepository,
-  CreateClaimResult,
-} from '../../domain/claim/repository/claim.repository.ts';
+import type { CreateClaimResult } from '../../domain/claim/entity/create-claim-result.entity.ts';
+import type { ClaimRepository } from '../../domain/claim/repository/claim.repository.ts';
 import { POSTGRES_DATABASE_NAMES } from '../persistence/postgres/constants/postgres.constants.ts';
 import { PostgresConfig } from '../persistence/postgres/connection/postgres-connection.ts';
 import type { PostgresClaimInsert } from '../persistence/postgres/entity/postgres-claim.entity.ts';

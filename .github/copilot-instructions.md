@@ -45,6 +45,10 @@ actualiza sus imports y referencias en los módulos consumidores.
 Dentro de cada funcionalidad del dominio, ubica las entidades en `entity/`,
 los errores de dominio en `errors/` y los contratos de repositorio en
 `repository/`.
+Organiza los casos de uso por funcionalidad o entidad de dominio bajo
+`src/application/use-cases/<feature>/` (por ejemplo, `claim/` y `promotion/`);
+evita mantenerlos todos en un directorio plano. Esta es una convención de
+organización de la capa de aplicación, no una regla de negocio ni una capa nueva.
 Todo objeto tipado que represente un parámetro compuesto, una solicitud o una
 respuesta de un contrato del dominio, incluidos repositorios y proveedores,
 debe definirse en `src/domain/<feature>/entity/` e importarse desde el contrato;
@@ -65,9 +69,11 @@ entidades de dominio.
   transaccionales.
 - Los repositorios de infraestructura inyectan y delegan en las clases de
   consulta, como `PostgresPromotionRepository` con `PostgresPromotionQuery`.
-  El armado de parámetros y entidades, el mapeo de resultados y la orquestación
-  de operaciones y transacciones corresponden al repositorio, no a las clases
-  de consulta.
+  El armado de parámetros y entidades, el mapeo de resultados (incluidas las
+  filas `snake_case` a tipos internos `lowerCamelCase`) y la orquestación de
+  operaciones y transacciones corresponden al repositorio, no a las clases de
+  consulta. No expongas filas PostgreSQL ni `QueryResult` mediante contratos de
+  dominio o aplicación.
 - Mantén las consultas parametrizadas y usa el mismo cliente durante toda
   operación transaccional, conservando sus límites de atomicidad.
 

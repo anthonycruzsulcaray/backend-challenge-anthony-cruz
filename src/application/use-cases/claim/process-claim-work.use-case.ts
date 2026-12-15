@@ -1,5 +1,6 @@
-import type { ClaimWorkRepository } from '../../domain/claim/repository/claim-work.repository.ts';
-import type { ConfirmationProvider } from '../../domain/claim/repository/confirmation-provider.ts';
+import type { ConfirmationStatus } from '../../../domain/claim/entity/confirmation-status.entity.ts';
+import type { ClaimWorkRepository } from '../../../domain/claim/repository/claim-work.repository.ts';
+import type { ConfirmationProvider } from '../../../domain/claim/repository/confirmation-provider.ts';
 
 export class ProcessClaimWorkUseCase {
   constructor(
@@ -15,7 +16,7 @@ export class ProcessClaimWorkUseCase {
       return maintained;
     }
 
-    let status: 'CONFIRMED' | 'REJECTED';
+    let status: ConfirmationStatus;
     try {
       const request = {
         claimUuid: work.claimUuid,
