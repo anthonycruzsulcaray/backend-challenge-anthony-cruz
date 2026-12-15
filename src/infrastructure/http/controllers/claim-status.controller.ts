@@ -1,5 +1,5 @@
 import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
-import { GetClaimUseCase } from '../../../application/use-cases/get-claim.use-case.ts';
+import { GetClaimUseCase } from '../../../application/use-cases/claim/get-claim.use-case.ts';
 import type { ClaimResponse } from '../dtos/responses.ts';
 import { uuidSchema } from '../validation/uuid.schema.ts';
 import { ZodValidationPipe } from '../validation/zod-validation.pipe.ts';

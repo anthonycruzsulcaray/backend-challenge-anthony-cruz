@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CreateClaimUseCase } from '../../application/use-cases/create-claim.use-case.ts';
-import { GetClaimUseCase } from '../../application/use-cases/get-claim.use-case.ts';
-import { ProcessClaimWorkUseCase } from '../../application/use-cases/process-claim-work.use-case.ts';
+import { CreateClaimUseCase } from '../../application/use-cases/claim/create-claim.use-case.ts';
+import { GetClaimUseCase } from '../../application/use-cases/claim/get-claim.use-case.ts';
+import { ProcessClaimWorkUseCase } from '../../application/use-cases/claim/process-claim-work.use-case.ts';
 import {
   CLAIM_REPOSITORY,
   type ClaimRepository,

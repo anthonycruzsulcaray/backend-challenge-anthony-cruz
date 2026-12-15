@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ProcessClaimWorkUseCase } from '../../../../src/application/use-cases/process-claim-work.use-case.ts';
+import { ProcessClaimWorkUseCase } from '../../../../src/application/use-cases/claim/process-claim-work.use-case.ts';
 
 describe('Procesamiento de reclamos', () => {
   it('conserva el reclamo pendiente y programa un reintento si falla el proveedor', async () => {

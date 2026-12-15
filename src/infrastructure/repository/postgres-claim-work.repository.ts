@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { ClaimWork } from '../../domain/claim/entity/claim-work.entity.ts';
+import { ConfirmationStatus } from '../../domain/claim/entity/confirmation-status.entity.ts';
 import type { ClaimWorkRepository } from '../../domain/claim/repository/claim-work.repository.ts';
 import { POSTGRES_DATABASE_NAMES } from '../persistence/postgres/constants/postgres.constants.ts';
 import { PostgresConfig } from '../persistence/postgres/connection/postgres-connection.ts';
@@ -26,25 +27,27 @@ export class PostgresClaimWorkRepository implements ClaimWorkRepository {
     const leaseToken = randomUUID();
     const result = await this.claimWorkQuery.reserve(leaseToken);
     const row = result.rows[0];
-    return row
-      ? {
-          claimUuid: row.uuid,
-          promotionUuid: row.promotion_uuid,
-          userUuid: row.user_uuid,
-          leaseToken,
-        }
-      : null;
+    if (!row) {
+      return null;
+    }
+    const claimWork: ClaimWork = {
+      claimUuid: row.uuid,
+      promotionUuid: row.promotion_uuid,
+      userUuid: row.user_uuid,
+      leaseToken,
+    };
+    return claimWork;
   }
 
   async complete(
     work: ClaimWork,
-    status: 'CONFIRMED' | 'REJECTED',
+    status: ConfirmationStatus,
     quarantineSeconds: number,
   ): Promise<void> {
     await this.claimWorkQuery.complete(
       work.claimUuid,
       work.leaseToken,
-      status === 'CONFIRMED' ? 'CONFIRMED' : 'FAILED',
+      status === ConfirmationStatus.CONFIRMED ? 'CONFIRMED' : 'FAILED',
       quarantineSeconds,
     );
   }
