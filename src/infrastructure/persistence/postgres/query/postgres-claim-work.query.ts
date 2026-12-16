@@ -2,20 +2,17 @@ import { Injectable } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { POSTGRES_DATABASE_NAMES } from '../constants/postgres.constants.ts';
 import { PostgresConfig } from '../connection/postgres-connection.ts';
+import type {
+  PostgresPromotionMaintenanceRow,
+  PostgresQuarantinedClaimRow,
+  PostgresReservedClaimRow,
+} from '../entity/postgres-claim-work.entity.ts';
 
-export interface PostgresReservedClaimRow {
-  uuid: string;
-  promotion_uuid: string;
-  user_uuid: string;
-}
-
-export interface PostgresPromotionMaintenanceRow {
-  uuid: string;
-}
-
-export interface PostgresQuarantinedClaimRow {
-  uuid: string;
-}
+export type {
+  PostgresPromotionMaintenanceRow,
+  PostgresQuarantinedClaimRow,
+  PostgresReservedClaimRow,
+} from '../entity/postgres-claim-work.entity.ts';
 
 @Injectable()
 export class PostgresClaimWorkQuery {

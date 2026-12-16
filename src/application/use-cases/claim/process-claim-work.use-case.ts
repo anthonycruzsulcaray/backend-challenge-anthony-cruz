@@ -1,5 +1,5 @@
-import type { ClaimWorkRepository } from '../../domain/claim/repository/claim-work.repository.ts';
-import type { ConfirmationProvider } from '../../domain/claim/repository/confirmation-provider.ts';
+import type { ClaimWorkRepository } from '../../../domain/claim/repository/claim-work.repository.ts';
+import type { ConfirmationProvider } from '../../../domain/claim/repository/confirmation-provider.ts';
 
 export class ProcessClaimWorkUseCase {
   constructor(

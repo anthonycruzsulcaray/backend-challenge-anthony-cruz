@@ -1,12 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { Promotion } from '../../domain/promotion/entity/promotion.entity.ts';
-import type { PromotionRepository } from '../../domain/promotion/repository/promotion.repository.ts';
+import type { CreatePromotionInput } from '../../../domain/promotion/entity/create-promotion-input.entity.ts';
+import { Promotion } from '../../../domain/promotion/entity/promotion.entity.ts';
+import type { PromotionRepository } from '../../../domain/promotion/repository/promotion.repository.ts';
 
-export interface CreatePromotionInput {
-  capacity: number;
-  startsAt: Date;
-  endsAt: Date;
-}
+export type { CreatePromotionInput } from '../../../domain/promotion/entity/create-promotion-input.entity.ts';
 
 export class CreatePromotionUseCase {
   constructor(

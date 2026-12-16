@@ -1,4 +1,4 @@
-import type { PromotionReportRepository } from '../../domain/promotion/repository/promotion-report.repository.ts';
+import type { PromotionReportRepository } from '../../../domain/promotion/repository/promotion-report.repository.ts';
 
 export class GetPromotionReportUseCase {
   constructor(private readonly promotionReportRepository: PromotionReportRepository) {}

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { CreatePromotionUseCase } from '../../application/use-cases/create-promotion.use-case.ts';
-import { GetPromotionReportUseCase } from '../../application/use-cases/get-promotion-report.use-case.ts';
+import { CreatePromotionUseCase } from '../../application/use-cases/promotion/create-promotion.use-case.ts';
+import { GetPromotionReportUseCase } from '../../application/use-cases/promotion/get-promotion-report.use-case.ts';
 import {
   PROMOTION_REPOSITORY,
   type PromotionRepository,

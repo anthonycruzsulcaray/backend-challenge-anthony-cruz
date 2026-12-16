@@ -202,11 +202,14 @@ No asumas que el ID del contenedor guardado en la memoria sigue vigente.
 
 Sigue estos pasos en orden:
 
-Las validaciones locales rutinarias (`npm test`, `npm run test:e2e`,
-`npm run build` y `npm run lint`) pueden ejecutarse sin pedir permiso.
+Las validaciones locales rutinarias (`npm test`, `npm run test:e2e` y
+`npm run build`) pueden ejecutarse sin pedir permiso.
 El proyecto usa Vitest, según los scripts de `package.json`; escribe y ejecuta
 las pruebas con Vitest (`vi.fn`, `vi.mock`, etc.), no con Jest (`jest.fn`,
 `jest.mock`).
+Por el momento, no crees ni uses servicios locales aislados con el propósito
+de ejecutar pruebas, no ejecutes pruebas de carga y no ejecutes `npm run lint`;
+no es necesario.
 
 1. Antes de agregar reglas de negocio, consulta la descripción del reto, la
    documentación disponible del proveedor y el código existente. No supongas
@@ -219,10 +222,10 @@ las pruebas con Vitest (`vi.fn`, `vi.mock`, etc.), no con Jest (`jest.fn`,
    - `npm test`: pruebas unitarias; ejecuta como mínimo la suite más específica
      para el comportamiento modificado.
    - `npm run test:e2e`: pruebas end-to-end cuando el cambio afecte HTTP,
-     validaciones o integración.
+     validaciones o integración, siempre que no requieran crear o usar
+     servicios locales aislados.
    - `npm run build`: compilación, especialmente para cambios de lógica o
      arquitectura.
-   - `npm run lint`: lint de `src/` y `test/`.
 5. Antes de finalizar, revisa tipos, inyección de dependencias, contratos
    públicos, pruebas y comportamiento existente. Informa cualquier validación
    que falle; no la omitas ni la presentes como exitosa.

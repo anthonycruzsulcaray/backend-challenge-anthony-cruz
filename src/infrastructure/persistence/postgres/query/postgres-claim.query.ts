@@ -3,21 +3,17 @@ import type { Pool, PoolClient } from 'pg';
 import type { Claim } from '../../../../domain/claim/entity/claim.entity.ts';
 import { POSTGRES_DATABASE_NAMES } from '../constants/postgres.constants.ts';
 import { PostgresConfig } from '../connection/postgres-connection.ts';
+import type {
+  PostgresClaimRow,
+  PostgresCurrentTimeRow,
+  PostgresPromotionActiveRow,
+  PostgresPromotionClaimRow,
+} from '../entity/postgres-claim.entity.ts';
 
-export interface PostgresClaimRow {
-  uuid: string;
-  promotion_uuid: string;
-  user_uuid: string;
-  status: Claim['status'];
-  created_at: Date;
-}
-
-export interface PostgresPromotionClaimRow {
-  capacity: string;
-  occupied_count: string;
-  starts_at: Date;
-  ends_at: Date;
-}
+export type {
+  PostgresClaimRow,
+  PostgresPromotionClaimRow,
+} from '../entity/postgres-claim.entity.ts';
 
 @Injectable()
 export class PostgresClaimQuery {
@@ -49,7 +45,7 @@ export class PostgresClaimQuery {
   }
 
   currentTime(client: PoolClient) {
-    return client.query<{ now: Date }>(
+    return client.query<PostgresCurrentTimeRow>(
       'SELECT clock_timestamp() AS now',
     );
   }
@@ -73,7 +69,7 @@ export class PostgresClaimQuery {
   }
 
   isPromotionActive(client: PoolClient, promotionUuid: string) {
-    return client.query<{ is_active: boolean }>(
+    return client.query<PostgresPromotionActiveRow>(
       `SELECT starts_at <= clock_timestamp() AND ends_at > clock_timestamp() AS is_active
        FROM promotions WHERE uuid = $1`,
       [promotionUuid],

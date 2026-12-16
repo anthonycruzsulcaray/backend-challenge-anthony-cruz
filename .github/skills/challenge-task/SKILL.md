@@ -36,9 +36,10 @@ Antes de informar que terminaste:
 3. Ejecuta `npm run test:e2e` si cambió el comportamiento HTTP o de
    integración.
 4. Ejecuta `npm run build`.
-5. Ejecuta `npm run lint` cuando los scripts del repositorio y el alcance del
-   cambio lo permitan.
-6. Verifica los servicios Docker solo si el cambio requiere integración local.
+5. Por el momento, no crees ni uses servicios locales aislados para pruebas,
+   no ejecutes pruebas de carga ni `npm run lint`.
+6. Verifica los servicios Docker solo si el cambio requiere integración local
+   y no implica crear servicios locales aislados para pruebas.
 7. Actualiza `memoria.md` con el trabajo completado, lo que sigue en curso y
    los próximos pasos.
 

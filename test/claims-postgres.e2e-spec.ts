@@ -5,7 +5,7 @@ import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ProcessClaimWorkUseCase } from '../src/application/use-cases/process-claim-work.use-case.ts';
+import { ProcessClaimWorkUseCase } from '../src/application/use-cases/claim/process-claim-work.use-case.ts';
 import { PostgresConfig } from '../src/infrastructure/persistence/postgres/connection/postgres-connection.ts';
 import { PostgresClaimQuery } from '../src/infrastructure/persistence/postgres/query/postgres-claim.query.ts';
 import { PostgresClaimWorkQuery } from '../src/infrastructure/persistence/postgres/query/postgres-claim-work.query.ts';

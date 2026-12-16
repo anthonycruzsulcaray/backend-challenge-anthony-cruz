@@ -19,3 +19,12 @@ export function toPostgresPromotionEntity(
     created_at: promotion.createdAt,
   };
 }
+
+export interface PostgresPromotionReportRow {
+  promotion_uuid: string;
+  confirmed: string;
+  pending: string;
+  waiting: string;
+  failed: string;
+  quarantined: string;
+}

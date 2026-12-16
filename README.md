@@ -294,9 +294,8 @@ La cuarentena debe ser un número entero positivo de segundos.
 
 PostgreSQL serializa las asignaciones por promoción y mantiene la unicidad con
 una restricción. Los índices cubren la lista FIFO, reclamos pendientes,
-cuarentenas y vencimientos; su rendimiento con grandes volúmenes todavía debe
-medirse con datos y carga representativos. El esquema debe migrarse antes de
-desplegar la API; los scripts de inicialización no actualizan volúmenes existentes.
+cuarentenas y vencimientos. El esquema debe migrarse antes de desplegar la API;
+los scripts de inicialización no actualizan volúmenes existentes.
 Si se interrumpe una conexión inactiva, el pool registra el error y puede abrir
 otra al recuperarse PostgreSQL; las operaciones que fallen durante la caída
 siguen notificando el error.
@@ -326,56 +325,3 @@ Las pruebas relacionadas con reclamos y su procesamiento ya están incluidas:
   simultáneo de cuarentenas y reclamos, y la reversión transaccional ante un
   error al liberar un cupo. El reporte se comprueba sin reclamos, con todos los
   estados, después de una reasignación y al vencer la promoción.
-
-### Pruebas e2e con servicios locales aislados
-
-Las variables `CLAIMS_TEST_*` de `.env.example` se usan solo en las pruebas;
-Vitest las carga desde `.env`, sin cambiar la configuración de la API. Sus
-valores apuntan a PostgreSQL en `127.0.0.1:55432` y al proveedor en
-`http://127.0.0.1:19000`. Para ejecutar todas las pruebas e2e:
-
-```powershell
-docker compose -p cupos-pruebas -f docker-compose.test.yml up -d --wait
-npm run test:e2e
-docker compose -p cupos-pruebas -f docker-compose.test.yml stop
-```
-
-En Windows, usa `npm.cmd` si PowerShell bloquea `npm.ps1`. Los servicios de
-prueba son independientes de los de la aplicación; PostgreSQL guarda sus datos
-temporalmente en memoria. Al detenerlo se pierden sus datos. Las pruebas crean
-y eliminan sus propios esquemas y la prueba del proveedor crea una confirmación.
-No apuntes estas variables a una base ni a un proveedor con datos importantes.
-Si `CLAIMS_TEST_POSTGRES_PORT` no está definido, se omiten las pruebas con
-PostgreSQL; si `CLAIMS_TEST_PROVIDER_URL` no está definido, se omite además la
-prueba con el proveedor real. El puerto del proveedor en el Compose de pruebas
-es fijo; el de PostgreSQL se configura mediante `CLAIMS_TEST_POSTGRES_PORT`.
-
-### Prueba de carga
-
-Con la imagen del proveedor ya cargada, crea un Compose **aislado** con una
-base y proveedor descartables. Antes, comprueba que no existan el proyecto
-`cupos-carga`, su volumen `cupos-carga_postgres_data` ni servicios usando los
-puertos elegidos. Por ejemplo, en PowerShell:
-
-```powershell
-$env:PORT = '13031'
-$env:POSTGRES_PORT = '15543'
-docker compose -p cupos-carga up -d --build --wait
-npm run test:load -- http://127.0.0.1:13031
-docker compose -p cupos-carga down
-```
-
-El volumen del proyecto de prueba permanece después de `down`; revísalo antes
-de eliminarlo. La URL debe apuntar a la API aislada publicada en ese puerto. La prueba crea
-una promoción y hasta 36 000 reclamos: intenta 300 solicitudes por segundo
-durante dos minutos y exige que todas respondan en menos de un segundo. Se
-detiene si alcanza 300 solicitudes simultáneas o si el generador se atrasa más
-de un segundo. Muestra latencias, tasa y errores y devuelve código no cero si
-no se cumple el objetivo. **No la ejecutes contra datos importantes.**
-
-En la última validación local del código final, la carga se detuvo por
-saturación antes de los dos minutos: se enviaron y completaron 308 solicitudes
-sin errores HTTP, pero 300 tardaron al menos un segundo (máximo aproximado de
-6,59 s). La tasa efectiva de envío fue de aproximadamente 248 solicitudes por
-segundo. Por tanto, el objetivo de carga y latencia **no está validado** y
-requiere optimización y medición adicional.

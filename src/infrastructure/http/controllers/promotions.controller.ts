@@ -10,9 +10,9 @@ import {
   Param,
   Post,
 } from '@nestjs/common';
-import { CreateClaimUseCase } from '../../../application/use-cases/create-claim.use-case.ts';
-import { CreatePromotionUseCase } from '../../../application/use-cases/create-promotion.use-case.ts';
-import { GetPromotionReportUseCase } from '../../../application/use-cases/get-promotion-report.use-case.ts';
+import { CreateClaimUseCase } from '../../../application/use-cases/claim/create-claim.use-case.ts';
+import { CreatePromotionUseCase } from '../../../application/use-cases/promotion/create-promotion.use-case.ts';
+import { GetPromotionReportUseCase } from '../../../application/use-cases/promotion/get-promotion-report.use-case.ts';
 import { InvalidPromotionError } from '../../../domain/promotion/errors/invalid-promotion.error.ts';
 import type { CreateClaimBody } from '../dtos/create-claim.body.ts';
 import type { CreatePromotionBody } from '../dtos/create-promotion.body.ts';

@@ -4,7 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { ProcessClaimWorkUseCase } from '../../application/use-cases/process-claim-work.use-case.ts';
+import { ProcessClaimWorkUseCase } from '../../application/use-cases/claim/process-claim-work.use-case.ts';
 
 @Injectable()
 export class ClaimWorker implements OnModuleInit, OnModuleDestroy {

@@ -5,8 +5,33 @@ import { POSTGRES_DATABASE_NAMES } from '../../../../../src/infrastructure/persi
 import { PostgresConfig } from '../../../../../src/infrastructure/persistence/postgres/connection/postgres-connection.ts';
 import { PostgresPromotionQuery } from '../../../../../src/infrastructure/persistence/postgres/query/postgres-promotion.query.ts';
 import { PostgresPromotionRepository } from '../../../../../src/infrastructure/repository/postgres-promotion.repository.ts';
+import { Promotion } from '../../../../../src/domain/promotion/entity/promotion.entity.ts';
 
 describe('Consulta PostgreSQL de promociones', () => {
+  it('mapea la promoción de dominio a los parámetros de persistencia', async () => {
+    const insert = vi.fn().mockResolvedValue(undefined);
+    const repository = new PostgresPromotionRepository({
+      insert,
+    } as unknown as PostgresPromotionQuery);
+    const promotion = Promotion.create({
+      uuid: 'promotion-uuid',
+      capacity: 25,
+      startsAt: new Date('2026-12-15T00:00:00.000Z'),
+      endsAt: new Date('2026-12-16T00:00:00.000Z'),
+      createdAt: new Date('2026-12-14T00:00:00.000Z'),
+    });
+
+    await repository.save(promotion);
+
+    expect(insert).toHaveBeenCalledWith({
+      uuid: promotion.uuid,
+      capacity: promotion.capacity,
+      starts_at: promotion.startsAt,
+      ends_at: promotion.endsAt,
+      created_at: promotion.createdAt,
+    });
+  });
+
   it('selecciona la base por constante y parametriza los datos de la promoción', async () => {
     const postgresConfig = new PostgresConfig(
       new ConfigService({
