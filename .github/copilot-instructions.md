@@ -217,6 +217,16 @@ Por el momento, no crees ni uses servicios locales aislados con el propósito
 de ejecutar pruebas, no ejecutes pruebas de carga y no ejecutes `npm run lint`;
 no es necesario.
 
+Si la API se ejecuta con Docker Compose, después de cambiar su código o algún
+archivo incluido en su imagen, reconstruye la imagen y levanta todos los
+servicios antes de validar la aplicación en ejecución:
+`docker compose up -d --build`. Verifica que los servicios estén activos y que
+la API responda; informa si no fue posible actualizarlos. La recreación de
+contenedores interrumpe solicitudes: solicita autorización cuando pueda afectar
+trabajo en curso o un entorno compartido. No elimines el volumen de PostgreSQL.
+Los cambios exclusivos del frontend con Vite no requieren reconstruir la API, y
+reconstruirla no aplica migraciones a una base existente.
+
 1. Antes de agregar reglas de negocio, consulta la descripción del reto, la
    documentación disponible del proveedor y el código existente. No supongas
    requisitos que no estén documentados.

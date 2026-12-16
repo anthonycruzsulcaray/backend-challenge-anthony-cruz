@@ -99,11 +99,60 @@ Para abrir una consola de PostgreSQL con los valores configurados, usa
 `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`.
 El proveedor está disponible para la API en `http://provider:9000`.
 
+### Ejecutar el frontend
+
+El frontend se ejecuta como una aplicación Vite independiente y consume la API
+local mediante `http://localhost:3000`. Requiere Node.js 20.19 o superior.
+Antes, completa la puesta en marcha del backend descrita arriba. Si todavía no
+cargaste la imagen `cupos-provider:1.0`, sigue los pasos de verificación y carga
+de esa imagen. Abre dos terminales en la raíz del repositorio.
+
+En la primera terminal, inicia la API, PostgreSQL y el proveedor:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up -d --build
+docker compose ps
+```
+
+En la segunda terminal, inicia Vite. En Windows PowerShell:
+
+```powershell
+cd frontend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd ci
+npm.cmd run dev
+```
+
+`npm.cmd ci` solo es necesario la primera vez o cuando cambie el lockfile. En
+macOS o Linux, usa `npm ci` y `npm run dev`, y reemplaza el condicional por
+`test -f .env || cp .env.example .env`. Abre la dirección que muestra Vite
+(por defecto `http://localhost:5173`). `frontend/.env.example` configura
+`VITE_API_URL=http://localhost:3000`; cámbiala en `frontend/.env` si la API usa
+otra dirección. El backend habilita CORS para el desarrollo local.
+
+Para detener Vite, presiona `Ctrl+C` en su terminal. Para detener los servicios
+Docker sin borrar los datos de PostgreSQL, ejecuta `docker compose stop` desde
+la raíz. Desde `frontend/`, ejecuta `npm.cmd test` y `npm.cmd run build` en
+Windows, o `npm test` y `npm run build` en macOS o Linux.
+
 ### Recrear servicios después de cambios
 
-- Si cambió el código de la API o el `Dockerfile`, reconstruye y recrea solo la
-  API con `docker compose up -d --build api`. Para una compilación sin caché,
-  ejecuta antes `docker compose build --no-cache api`.
+- La imagen de la API contiene una copia compilada del backend: los cambios
+  locales no se reflejan automáticamente en el contenedor. Después de cambiar
+  el código de la API o cualquier archivo incluido en su imagen, reconstruye y
+  levanta todos los servicios antes de probarla desde la web:
+
+  ```sh
+  docker compose up -d --build
+  ```
+
+  Ejecuta el comando desde la raíz, verifica los servicios con
+  `docker compose ps` y comprueba que la API responda. La recreación interrumpe
+  brevemente las solicitudes. Para una compilación sin caché, ejecuta antes
+  `docker compose build --no-cache api`.
+- Los cambios exclusivos del frontend ejecutado con Vite no requieren
+  reconstruir la imagen de la API.
 - Si cambió `.env` o `docker-compose.yml`, aplica la nueva configuración con
   `docker compose up -d --force-recreate`.
 - Si cambiaron el código y la configuración, ejecuta
@@ -245,22 +294,33 @@ puerto, reemplaza `3000` por el puerto configurado.
 `POST /promotions/{promotion_uuid}/claims`
 
 ```json
-{ "user_uuid": "persona-123" }
+{ "user_uuid": "550e8400-e29b-41d4-a716-446655440000" }
 ```
 
-`user_uuid` identifica a la persona para esta
-integración; actualmente es una cadena no vacía
-de hasta 256 caracteres, sensible a mayúsculas y sin espacios externos. Solo
-se admite un reclamo por persona y promoción, incluso si termina en `FAILED`.
-Aunque el nombre indique UUID, todavía no se exige ese formato; la columna
-`user_uuid` conserva el tipo `VARCHAR(256)` para no rechazar datos existentes.
+`user_uuid` debe ser un UUID válido. Se eliminan los espacios externos antes de
+validarlo; un valor que no tenga formato UUID devuelve `400`. Solo se admite un
+reclamo por usuario y promoción, incluso si termina en `FAILED`. La columna
+`user_uuid` conserva el tipo `VARCHAR(256)` y los registros existentes no se
+modifican.
+
+Para generar un UUID de usuario desde una consola con Node.js:
+
+```sh
+node -p "require('crypto').randomUUID()"
+```
+
+Copia el resultado en el campo **Identificador de usuario (UUID)** al registrar
+un reclamo desde la web, o úsalo como `user_uuid` en la API. Reutiliza el mismo
+UUID para identificar al mismo usuario en sus solicitudes.
+
 El endpoint devuelve `201` con `claimUuid`, `promotionUuid`, `status` y `createdAt`,
 sin esperar la respuesta del proveedor. Una promoción inexistente devuelve
 `404`; una promoción fuera de vigencia o un reclamo duplicado devuelve `409`.
-`promotion_uuid` y `claim_uuid` deben tener formato UUID; las solicitudes con
-un formato inválido reciben `400`. Se eliminan los espacios externos antes de
-validar y usar el UUID; los espacios internos no son válidos. Un UUID válido
-que no corresponda a un registro almacenado recibe `404`.
+`promotion_uuid`, `claim_uuid` y `user_uuid` deben tener formato UUID; las
+solicitudes con un formato inválido reciben `400`. Se eliminan los espacios
+externos antes de validar y usar estos valores; los espacios internos no son
+válidos. Un UUID de ruta válido que no corresponda a un registro almacenado
+recibe `404`.
 
 `GET /claims/{claim_uuid}` devuelve esos mismos campos y el estado actual:
 

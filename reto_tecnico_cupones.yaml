@@ -49,7 +49,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CreateClaim' }
-            example: { user_uuid: persona-123 }
+            example: { user_uuid: '550e8400-e29b-41d4-a716-446655440000' }
       responses:
         '201':
           description: Reclamo registrado.
@@ -134,10 +134,8 @@ components:
       properties:
         user_uuid:
           type: string
-          minLength: 1
-          maxLength: 256
-          pattern: '\S'
-          description: Identificador no vacío; no se exige formato UUID.
+          format: uuid
+          description: UUID del usuario. Se eliminan los espacios externos antes de validar.
     Claim:
       type: object
       required: [claimUuid, promotionUuid, status, createdAt]

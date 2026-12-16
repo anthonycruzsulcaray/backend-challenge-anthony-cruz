@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/cupos.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Gestiona promociones, cupos y reclamos desde una interfaz conectada a la API."
+    />
+    <meta name="theme-color" content="#f3f7f6" />
+    <title>Cupos | Gestión de promociones</title>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Cupos, inicio">
+          <span class="brand-mark" aria-hidden="true">c</span>
+          <span>cupos</span>
+        </a>
+        <div class="topbar-actions">
+          <nav class="main-nav" aria-label="Navegación principal">
+            <a href="#promotions">Promociones</a>
+            <a href="#claims">Reclamos</a>
+            <a href="#reports">Reportes</a>
+          </nav>
+          <a
+            class="docs-link"
+            id="api-docs-link"
+            href="http://localhost:3000/docs"
+            target="_blank"
+            rel="noreferrer"
+          >
+            API <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </header>
+
+      <section class="hero" aria-labelledby="page-title">
+        <div class="hero-content">
+          <p class="eyebrow">
+            <span class="eyebrow-dot"></span> Panel de gestión
+          </p>
+          <h1 id="page-title">Cada cupo, bajo control.</h1>
+          <p class="hero-copy">
+            Administra promociones y acompaña cada reclamo desde su registro
+            hasta la confirmación.
+          </p>
+        </div>
+        <aside class="hero-aside" aria-label="Dirección de la API configurada">
+          <span class="hero-aside-label">API conectada</span>
+          <span class="hero-aside-value" id="api-base-url"></span>
+        </aside>
+      </section>
+
+      <main class="content">
+        <section id="promotions" aria-labelledby="actions-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="actions-title">Operaciones</h2>
+              <p>Configura una promoción y registra solicitudes de cupo.</p>
+            </div>
+            <span class="section-index">01 — 02</span>
+          </div>
+
+          <div class="action-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <span class="panel-icon" aria-hidden="true">01</span>
+                <div>
+                  <h3>Crear promoción</h3>
+                  <p>
+                    Define la capacidad disponible y su periodo de vigencia.
+                  </p>
+                </div>
+              </div>
+
+              <form id="create-promotion-form" novalidate>
+                <div class="form-grid">
+                  <div class="field full-width">
+                    <label for="capacity">Cantidad de cupos</label>
+                    <input
+                      id="capacity"
+                      name="capacity"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value="100"
+                      inputmode="numeric"
+                      required
+                      aria-describedby="capacity-hint"
+                    />
+                    <span class="field-hint" id="capacity-hint">
+                      Debe ser un número entero mayor que cero.
+                    </span>
+                  </div>
+                  <div class="field">
+                    <label for="starts_at">Inicio de vigencia</label>
+                    <input
+                      id="starts_at"
+                      name="starts_at"
+                      type="datetime-local"
+                      required
+                      aria-describedby="datetime-hint"
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="ends_at">Fin de vigencia</label>
+                    <input
+                      id="ends_at"
+                      name="ends_at"
+                      type="datetime-local"
+                      required
+                      aria-describedby="datetime-hint"
+                    />
+                  </div>
+                  <span class="field-hint full-width" id="datetime-hint">
+                    Las fechas se interpretan en la zona horaria de tu
+                    dispositivo.
+                  </span>
+                </div>
+                <div class="form-footer">
+                  <span class="form-note">
+                    Al crearla, podrás usar su identificador en los demás
+                    formularios.
+                  </span>
+                  <button class="primary-button" type="submit">
+                    Crear promoción <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+                <p
+                  class="feedback"
+                  id="promotion-feedback"
+                  role="status"
+                  aria-live="polite"
+                ></p>
+                <div class="result-slot" id="promotion-result"></div>
+              </form>
+            </article>
+
+            <article class="panel" id="claims">
+              <div class="panel-heading">
+                <span class="panel-icon amber" aria-hidden="true">02</span>
+                <div>
+                  <h3>Registrar reclamo</h3>
+                  <p>Solicita un cupo para una persona y promoción.</p>
+                </div>
+              </div>
+
+              <form id="create-claim-form" novalidate>
+                <div class="form-grid">
+                  <div class="field full-width">
+                    <label for="claim-promotion-uuid"
+                      >Identificador de promoción</label
+                    >
+                    <input
+                      id="claim-promotion-uuid"
+                      name="promotion_uuid"
+                      type="text"
+                      placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                      autocomplete="off"
+                      spellcheck="false"
+                      required
+                      aria-describedby="claim-promotion-hint"
+                    />
+                    <span class="field-hint" id="claim-promotion-hint">
+                      Se completa automáticamente al crear una promoción.
+                    </span>
+                  </div>
+                  <div class="field full-width">
+                    <label for="user-identifier"
+                      >Identificador de usuario (UUID)</label
+                    >
+                    <input
+                      id="user-identifier"
+                      name="user_uuid"
+                      type="text"
+                      maxlength="36"
+                      placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                      autocomplete="off"
+                      spellcheck="false"
+                      required
+                      aria-describedby="user-uuid-hint"
+                    />
+                    <span class="field-hint" id="user-uuid-hint">
+                      Introduce un UUID válido. Solo se admite un reclamo por
+                      promoción.
+                    </span>
+                  </div>
+                </div>
+                <div class="form-footer">
+                  <span class="form-note">
+                    El estado inicial puede ser pendiente o en lista de espera.
+                  </span>
+                  <button class="primary-button" type="submit">
+                    Registrar reclamo <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+                <p
+                  class="feedback"
+                  id="claim-feedback"
+                  role="status"
+                  aria-live="polite"
+                ></p>
+                <div class="result-slot" id="claim-result"></div>
+              </form>
+            </article>
+          </div>
+        </section>
+
+        <section id="reports" aria-labelledby="lookups-title">
+          <div class="section-heading lookup-heading">
+            <div>
+              <h2 id="lookups-title">Seguimiento</h2>
+              <p>
+                Consulta el estado actual de un reclamo o los conteos de una
+                promoción.
+              </p>
+            </div>
+            <span class="section-index">03 — 04</span>
+          </div>
+
+          <div class="lookup-grid">
+            <article class="panel lookup-panel">
+              <div class="panel-heading">
+                <span class="panel-icon blue" aria-hidden="true">03</span>
+                <div>
+                  <h3>Estado del reclamo</h3>
+                  <p>Revisa si el cupo está pendiente, confirmado o fallido.</p>
+                </div>
+              </div>
+
+              <form id="claim-lookup-form" novalidate>
+                <div class="field">
+                  <label for="lookup-claim-uuid"
+                    >Identificador de reclamo</label
+                  >
+                  <input
+                    id="lookup-claim-uuid"
+                    name="claim_uuid"
+                    type="text"
+                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                    autocomplete="off"
+                    spellcheck="false"
+                    required
+                  />
+                </div>
+                <div class="form-footer">
+                  <button class="secondary-button" type="submit">
+                    Consultar estado <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+                <p
+                  class="feedback"
+                  id="claim-lookup-feedback"
+                  role="status"
+                  aria-live="polite"
+                ></p>
+                <div class="result-slot" id="claim-lookup-result"></div>
+              </form>
+            </article>
+
+            <article class="panel lookup-panel">
+              <div class="panel-heading">
+                <span class="panel-icon" aria-hidden="true">04</span>
+                <div>
+                  <h3>Reporte de promoción</h3>
+                  <p>Consulta los cupos y reclamos agrupados por estado.</p>
+                </div>
+              </div>
+
+              <form id="report-lookup-form" novalidate>
+                <div class="field">
+                  <label for="report-promotion-uuid"
+                    >Identificador de promoción</label
+                  >
+                  <input
+                    id="report-promotion-uuid"
+                    name="promotion_uuid"
+                    type="text"
+                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                    autocomplete="off"
+                    spellcheck="false"
+                    required
+                  />
+                </div>
+                <div class="form-footer">
+                  <button class="secondary-button" type="submit">
+                    Ver reporte <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+                <p
+                  class="feedback"
+                  id="report-feedback"
+                  role="status"
+                  aria-live="polite"
+                ></p>
+                <div class="result-slot" id="report-result"></div>
+              </form>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>Interfaz local del reto de cupos limitados</span>
+        <span>API REST · solicitudes <code>snake_case</code></span>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -9,6 +9,7 @@ import { ClaimWorker } from '../src/infrastructure/provider/claim-worker.ts';
 describe('Controlador de reclamos (e2e)', () => {
   const promotionUuid = 'c594673e-faa2-4c87-94f8-a207b827a999';
   const claimUuid = '7c4219c9-a0d3-4f13-8b79-f14f090c6970';
+  const userUuid = '550e8400-e29b-41d4-a716-446655440000';
   const repository = { create: vi.fn(), find: vi.fn() };
   let app: INestApplication;
 
@@ -32,7 +33,7 @@ describe('Controlador de reclamos (e2e)', () => {
     const claim = {
       uuid: claimUuid,
       promotionUuid,
-      userUuid: 'person-1',
+      userUuid,
       status: 'PENDING',
       createdAt: new Date('2026-01-01T00:00:00Z'),
     };
@@ -41,7 +42,7 @@ describe('Controlador de reclamos (e2e)', () => {
 
     await request(app.getHttpServer())
       .post(`/promotions/%20${promotionUuid}%20/claims`)
-      .send({ user_uuid: 'person-1' })
+      .send({ user_uuid: userUuid })
       .expect(201)
       .expect(({ body }) => {
         expect(body).toMatchObject({
@@ -55,7 +56,7 @@ describe('Controlador de reclamos (e2e)', () => {
     expect(repository.create).toHaveBeenCalledWith(
       expect.any(String),
       promotionUuid,
-      'person-1',
+      userUuid,
     );
     await request(app.getHttpServer())
       .get(`/claims/%20${claimUuid}%20`)
@@ -75,6 +76,15 @@ describe('Controlador de reclamos (e2e)', () => {
       .post(`/promotions/${promotionUuid}/claims`)
       .send({ user_uuid: ' ' })
       .expect(400);
+    await request(app.getHttpServer())
+      .post(`/promotions/${promotionUuid}/claims`)
+      .send({ user_uuid: 'person-1' })
+      .expect(400)
+      .expect(({ body }) => {
+        expect(body.message).toEqual([
+          'user_uuid: Debe ser un UUID válido.',
+        ]);
+      });
     await request(app.getHttpServer())
       .post(`/promotions/${promotionUuid}/claims`)
       .send({ userId: 'person-1' })
@@ -97,7 +107,7 @@ describe('Controlador de reclamos (e2e)', () => {
   it('rechaza UUID de ruta inválidos sin consultar el repositorio', async () => {
     await request(app.getHttpServer())
       .post('/promotions/identificador/claims')
-      .send({ user_uuid: 'person-1' })
+      .send({ user_uuid: userUuid })
       .expect(400);
     await request(app.getHttpServer())
       .get('/claims/identificador')
@@ -109,13 +119,15 @@ describe('Controlador de reclamos (e2e)', () => {
     expect(repository.find).not.toHaveBeenCalled();
   });
 
-  it('valida la longitud original y elimina espacios externos del usuario', async () => {
+  it('valida el formato UUID y elimina espacios externos del usuario', async () => {
     await request(app.getHttpServer())
       .post(`/promotions/${promotionUuid}/claims`)
-      .send({ user_uuid: ` ${'a'.repeat(256)}` })
+      .send({ user_uuid: 'identificador-inválido' })
       .expect(400)
       .expect(({ body }) => {
-        expect(body.message).toEqual([expect.stringContaining('user_uuid:')]);
+        expect(body.message).toEqual([
+          'user_uuid: Debe ser un UUID válido.',
+        ]);
       });
     expect(repository.create).not.toHaveBeenCalled();
 
@@ -130,12 +142,12 @@ describe('Controlador de reclamos (e2e)', () => {
     });
     await request(app.getHttpServer())
       .post(`/promotions/${promotionUuid}/claims`)
-      .send({ user_uuid: '  person-1  ' })
+      .send({ user_uuid: `  ${userUuid}  ` })
       .expect(201);
     expect(repository.create).toHaveBeenCalledWith(
       expect.any(String),
       promotionUuid,
-      'person-1',
+      userUuid,
     );
   });
 
@@ -147,7 +159,7 @@ describe('Controlador de reclamos (e2e)', () => {
     repository.create.mockResolvedValue({ kind });
     await request(app.getHttpServer())
       .post(`/promotions/${promotionUuid}/claims`)
-      .send({ user_uuid: 'person-1' })
+      .send({ user_uuid: userUuid })
       .expect(status)
       .expect(({ body }) => {
         expect(body.message).toBe(message);
