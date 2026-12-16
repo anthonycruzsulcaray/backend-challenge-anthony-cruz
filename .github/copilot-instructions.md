@@ -52,6 +52,12 @@ no declares esos objetos dentro de `repository/`. Los parámetros primitivos
 no requieren una entidad. Esta regla no aplica a los DTO de solicitudes HTTP,
 que permanecen en `src/infrastructure/http/dtos/` y no deben sustituirse por
 entidades de dominio.
+Los casos de uso deben recibir sus parámetros compuestos mediante un único
+objeto de entrada tipado, no como una lista de argumentos posicionales. Al
+construir una entidad desde esa entrada, mapea explícitamente las propiedades
+del request a un objeto local antes de invocar la fábrica; coloca primero los
+datos recibidos y después los valores generados por la aplicación, sin propagar
+el request con `...input`.
 
 ## Persistencia PostgreSQL
 

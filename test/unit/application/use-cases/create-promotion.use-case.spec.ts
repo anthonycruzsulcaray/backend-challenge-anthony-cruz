@@ -14,14 +14,19 @@ describe('Caso de uso: crear promoción', () => {
       () => now,
     );
 
+    const startsAt = new Date('2026-01-02T00:00:00.000Z');
+    const endsAt = new Date('2026-01-03T00:00:00.000Z');
     const promotion = await useCase.execute({
       capacity: 25,
-      startsAt: new Date('2026-01-02T00:00:00.000Z'),
-      endsAt: new Date('2026-01-03T00:00:00.000Z'),
+      startsAt,
+      endsAt,
     });
 
     expect(promotion.uuid).toBe('promotion-1');
     expect(promotion.capacity).toBe(25);
+    expect(promotion.startsAt).toEqual(startsAt);
+    expect(promotion.endsAt).toEqual(endsAt);
+    expect(promotion.createdAt).toEqual(now);
     expect(save).toHaveBeenCalledWith(promotion);
   });
 });

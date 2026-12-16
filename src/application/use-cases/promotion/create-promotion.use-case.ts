@@ -13,11 +13,14 @@ export class CreatePromotionUseCase {
   ) {}
 
   async execute(input: CreatePromotionInput): Promise<Promotion> {
-    const promotion = Promotion.create({
-      ...input,
+    const promotionProperties = {
+      capacity: input.capacity,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
       uuid: this.generateUuid(),
       createdAt: this.getCurrentTime(),
-    });
+    };
+    const promotion = Promotion.create(promotionProperties);
 
     await this.promotionRepository.save(promotion);
 
