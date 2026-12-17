@@ -29,4 +29,21 @@ describe('Caso de uso: crear promoción', () => {
     expect(promotion.createdAt).toEqual(now);
     expect(save).toHaveBeenCalledWith(promotion);
   });
+
+  it('genera el identificador y la fecha de creación por defecto', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const useCase = new CreatePromotionUseCase({ save });
+
+    const promotion = await useCase.execute({
+      capacity: 1,
+      startsAt: new Date('2099-01-01T00:00:00.000Z'),
+      endsAt: new Date('2099-01-02T00:00:00.000Z'),
+    });
+
+    expect(promotion.uuid).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    expect(promotion.createdAt).toBeInstanceOf(Date);
+    expect(save).toHaveBeenCalledWith(promotion);
+  });
 });

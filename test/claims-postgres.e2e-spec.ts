@@ -176,6 +176,9 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
       await client.query('SELECT uuid FROM promotions WHERE uuid = $1 FOR UPDATE', [
         promotionUuid,
       ]);
+      const backend = await client.query<{ pid: number }>(
+        'SELECT pg_backend_pid() AS pid',
+      );
       const creating = repository.create(randomUUID(), promotionUuid, 'late');
       let isWaiting = false;
       for (let attempt = 0; attempt < 40 && !isWaiting; attempt++) {
@@ -184,7 +187,7 @@ describe.skipIf(!port)('Reclamos y vencimiento con PostgreSQL (e2e)', () => {
              SELECT 1 FROM pg_stat_activity
              WHERE $1 = ANY(pg_blocking_pids(pid))
            ) AS is_waiting`,
-          [client.processID],
+          [backend.rows[0].pid],
         );
         isWaiting = blocked.rows[0].is_waiting;
         if (!isWaiting) await new Promise((resolve) => setTimeout(resolve, 50));

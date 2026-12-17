@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
+import { ConfigService } from '@nestjs/config';
 import { CreateClaimUseCase } from '../../../src/application/use-cases/claim/create-claim.use-case.ts';
 import { GetClaimUseCase } from '../../../src/application/use-cases/claim/get-claim.use-case.ts';
 import { ProcessClaimWorkUseCase } from '../../../src/application/use-cases/claim/process-claim-work.use-case.ts';
@@ -33,5 +34,30 @@ describe('Composición de módulos', () => {
     } finally {
       await module.close();
     }
+  }, 20000);
+
+  it('rechaza una duración de cuarentena no positiva al componer el caso de uso', async () => {
+    const config = {
+      getOrThrow: vi.fn((key: string) => {
+        if (key === 'quarantineSeconds') {
+          return 0;
+        }
+        if (key === 'confirmationProvider') {
+          return { url: 'http://provider:9000', timeoutMs: 100 };
+        }
+        return {};
+      }),
+    };
+
+    await expect(
+      Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(ConfigService)
+        .useValue(config)
+        .overrideProvider(PostgresConfig)
+        .useValue({ conn: vi.fn(() => ({})) })
+        .overrideProvider(ClaimWorker)
+        .useValue({})
+        .compile(),
+    ).rejects.toThrow('QUARANTINE_SECONDS debe ser un entero positivo.');
   }, 20000);
 });

@@ -4,6 +4,18 @@ import { ConfigService } from '@nestjs/config';
 import { PostgresConfig } from '../../../../../src/infrastructure/persistence/postgres/connection/postgres-connection.ts';
 
 describe('Conexión de PostgreSQL', () => {
+  it('exige el nombre de la base cuando no se especifica uno en la conexión', () => {
+    const postgresConfig = new PostgresConfig(
+      new ConfigService({
+        postgresParameters: { host: 'localhost', port: 5432, user: 'user' },
+      }),
+    );
+
+    expect(() => postgresConfig.conn()).toThrow(
+      'Debe configurarse el nombre de la base de datos de PostgreSQL.',
+    );
+  });
+
   it('reutiliza un pool por base de datos y los cierra al apagar NestJS', async () => {
     const postgresConfig = new PostgresConfig(
       new ConfigService({
