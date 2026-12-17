@@ -163,11 +163,11 @@ function getErrorMessage(payload: unknown): string {
 function parsePromotionResponse(payload: unknown): PromotionResponse {
   if (
     !isRecord(payload) ||
-    !isUuid(payload['promotion_uuid']) ||
+    !isUuid(payload['promotionUuid']) ||
     !isPositiveSafeInteger(payload['capacity']) ||
-    !isDateString(payload['starts_at']) ||
-    !isDateString(payload['ends_at']) ||
-    !isDateString(payload['created_at']) ||
+    !isDateString(payload['startsAt']) ||
+    !isDateString(payload['endsAt']) ||
+    !isDateString(payload['createdAt']) ||
     !isPromotionStatus(payload['status'])
   ) {
     throw new ApiError(
@@ -176,11 +176,11 @@ function parsePromotionResponse(payload: unknown): PromotionResponse {
   }
 
   return {
-    promotion_uuid: payload['promotion_uuid'],
+    promotionUuid: payload['promotionUuid'],
     capacity: payload['capacity'],
-    starts_at: payload['starts_at'],
-    ends_at: payload['ends_at'],
-    created_at: payload['created_at'],
+    startsAt: payload['startsAt'],
+    endsAt: payload['endsAt'],
+    createdAt: payload['createdAt'],
     status: payload['status'],
   };
 }
@@ -188,10 +188,10 @@ function parsePromotionResponse(payload: unknown): PromotionResponse {
 function parseClaimResponse(payload: unknown): ClaimResponse {
   if (
     !isRecord(payload) ||
-    !isUuid(payload['claim_uuid']) ||
-    !isUuid(payload['promotion_uuid']) ||
+    !isUuid(payload['claimUuid']) ||
+    !isUuid(payload['promotionUuid']) ||
     !isClaimStatus(payload['status']) ||
-    !isDateString(payload['created_at'])
+    !isDateString(payload['createdAt'])
   ) {
     throw new ApiError(
       'La API devolvió los datos del reclamo en un formato no válido.',
@@ -199,10 +199,10 @@ function parseClaimResponse(payload: unknown): ClaimResponse {
   }
 
   return {
-    claim_uuid: payload['claim_uuid'],
-    promotion_uuid: payload['promotion_uuid'],
+    claimUuid: payload['claimUuid'],
+    promotionUuid: payload['promotionUuid'],
     status: payload['status'],
-    created_at: payload['created_at'],
+    createdAt: payload['createdAt'],
   };
 }
 
@@ -211,7 +211,7 @@ function parsePromotionReportResponse(
 ): PromotionReportResponse {
   if (
     !isRecord(payload) ||
-    !isUuid(payload['promotion_uuid']) ||
+    !isUuid(payload['promotionUuid']) ||
     !isNonNegativeSafeInteger(payload['confirmed']) ||
     !isNonNegativeSafeInteger(payload['pending']) ||
     !isNonNegativeSafeInteger(payload['waiting']) ||
@@ -222,7 +222,7 @@ function parsePromotionReportResponse(
   }
 
   return {
-    promotion_uuid: payload['promotion_uuid'],
+    promotionUuid: payload['promotionUuid'],
     confirmed: payload['confirmed'],
     pending: payload['pending'],
     waiting: payload['waiting'],

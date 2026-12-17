@@ -3,10 +3,36 @@ import { ConfigService } from '@nestjs/config';
 import type { QueryResult } from 'pg';
 import { POSTGRES_DATABASE_NAMES } from '../../../../../src/infrastructure/persistence/postgres/constants/postgres.constants.ts';
 import { PostgresConfig } from '../../../../../src/infrastructure/persistence/postgres/connection/postgres-connection.ts';
+import type { PostgresPromotionReportRow } from '../../../../../src/infrastructure/persistence/postgres/entity/postgres-promotion.entity.ts';
 import { PostgresPromotionQuery } from '../../../../../src/infrastructure/persistence/postgres/query/postgres-promotion.query.ts';
 import { PostgresPromotionRepository } from '../../../../../src/infrastructure/repository/postgres-promotion.repository.ts';
+import { Promotion } from '../../../../../src/domain/promotion/entity/promotion.entity.ts';
 
 describe('Consulta PostgreSQL de promociones', () => {
+  it('mapea la promoción de dominio a los parámetros de persistencia', async () => {
+    const insert = vi.fn().mockResolvedValue(undefined);
+    const repository = new PostgresPromotionRepository({
+      insert,
+    } as unknown as PostgresPromotionQuery);
+    const promotion = Promotion.create({
+      uuid: 'promotion-uuid',
+      capacity: 25,
+      startsAt: new Date('2026-12-15T00:00:00.000Z'),
+      endsAt: new Date('2026-12-16T00:00:00.000Z'),
+      createdAt: new Date('2026-12-14T00:00:00.000Z'),
+    });
+
+    await repository.save(promotion);
+
+    expect(insert).toHaveBeenCalledWith({
+      uuid: promotion.uuid,
+      capacity: promotion.capacity,
+      starts_at: promotion.startsAt,
+      ends_at: promotion.endsAt,
+      created_at: promotion.createdAt,
+    });
+  });
+
   it('selecciona la base por constante y parametriza los datos de la promoción', async () => {
     const postgresConfig = new PostgresConfig(
       new ConfigService({
@@ -19,13 +45,16 @@ describe('Consulta PostgreSQL de promociones', () => {
     );
     const pool = postgresConfig.conn(POSTGRES_DATABASE_NAMES.LIMITED_SLOTS);
     const connection = vi.spyOn(postgresConfig, 'conn');
-    const poolQuery = vi.spyOn(pool, 'query').mockResolvedValue({
+    const result: QueryResult = {
       command: 'INSERT',
       rowCount: 1,
       oid: 0,
       rows: [],
       fields: [],
-    } satisfies QueryResult);
+    };
+    const poolQuery = vi.spyOn(pool, 'query').mockImplementation(
+      (): Promise<QueryResult> => Promise.resolve(result),
+    );
     const promotionQuery = new PostgresPromotionQuery(postgresConfig);
     const startsAt = new Date('2026-12-15T00:00:00.000Z');
     const endsAt = new Date('2026-12-16T00:00:00.000Z');
@@ -59,7 +88,7 @@ describe('Consulta PostgreSQL de promociones', () => {
       }),
     );
     const pool = postgresConfig.conn(POSTGRES_DATABASE_NAMES.LIMITED_SLOTS);
-    const poolQuery = vi.spyOn(pool, 'query').mockResolvedValue({
+    const result: QueryResult<PostgresPromotionReportRow> = {
       command: 'SELECT',
       rowCount: 1,
       oid: 0,
@@ -72,7 +101,11 @@ describe('Consulta PostgreSQL de promociones', () => {
         quarantined: '0',
       }],
       fields: [],
-    } satisfies QueryResult);
+    };
+    const poolQuery = vi.spyOn(pool, 'query').mockImplementation(
+      (): Promise<QueryResult<PostgresPromotionReportRow>> =>
+        Promise.resolve(result),
+    );
     const repository = new PostgresPromotionRepository(
       new PostgresPromotionQuery(postgresConfig),
     );

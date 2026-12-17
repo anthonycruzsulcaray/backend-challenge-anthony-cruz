@@ -1,29 +1,24 @@
-import type { Claim } from '../../../../domain/claim/entity/claim.entity.ts';
+import type { ClaimStatus } from '../../../../domain/claim/entity/claim.entity.ts';
 
 export interface PostgresClaimRow {
   uuid: string;
   promotion_uuid: string;
   user_uuid: string;
-  status: Claim['status'];
+  status: ClaimStatus;
   created_at: Date;
 }
 
-export interface PostgresClaimInsert {
-  uuid: string;
-  userUuid: string;
-  status: 'PENDING' | 'WAITING';
+export interface PostgresPromotionClaimRow {
+  capacity: string;
+  occupied_count: string;
+  starts_at: Date;
+  ends_at: Date;
 }
 
-export interface PostgresReservedClaimRow {
-  uuid: string;
-  promotion_uuid: string;
-  user_uuid: string;
+export interface PostgresCurrentTimeRow {
+  now: Date;
 }
 
-export interface PostgresQuarantinedClaimRow {
-  uuid: string;
-}
-
-export interface PostgresExistingClaimUserRow {
-  user_uuid: string;
+export interface PostgresPromotionActiveRow {
+  is_active: boolean;
 }

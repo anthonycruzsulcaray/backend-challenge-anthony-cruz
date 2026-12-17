@@ -85,9 +85,9 @@ registerForm(
   },
   (promotion) => {
     getRequiredInput(claimForm, 'promotion_uuid').value =
-      promotion.promotion_uuid;
+      promotion.promotionUuid;
     getRequiredInput(reportLookupForm, 'promotion_uuid').value =
-      promotion.promotion_uuid;
+      promotion.promotionUuid;
     renderPromotion(promotion);
   },
   '#promotion-feedback',
@@ -103,7 +103,7 @@ registerForm(
     return createClaim(promotionUuid, { user_uuid: userUuid });
   },
   (claim) => {
-    getRequiredInput(claimLookupForm, 'claim_uuid').value = claim.claim_uuid;
+    getRequiredInput(claimLookupForm, 'claim_uuid').value = claim.claimUuid;
     renderClaim(claim, '#claim-result');
   },
   '#claim-feedback',
@@ -179,10 +179,10 @@ function renderPromotion(promotion: PromotionResponse): void {
     '#promotion-result',
     'Promoción creada',
     [
-      { label: 'Identificador', value: promotion.promotion_uuid, isCode: true },
+      { label: 'Identificador', value: promotion.promotionUuid, isCode: true },
       { label: 'Capacidad', value: String(promotion.capacity) },
-      { label: 'Inicio', value: formatDate(promotion.starts_at) },
-      { label: 'Cierre', value: formatDate(promotion.ends_at) },
+      { label: 'Inicio', value: formatDate(promotion.startsAt) },
+      { label: 'Cierre', value: formatDate(promotion.endsAt) },
     ],
     promotionStatusLabels[promotion.status],
     promotion.status.toLowerCase(),
@@ -194,9 +194,9 @@ function renderClaim(claim: ClaimResponse, resultSelector: string): void {
     resultSelector,
     'Detalle del reclamo',
     [
-      { label: 'Identificador', value: claim.claim_uuid, isCode: true },
-      { label: 'Promoción', value: claim.promotion_uuid, isCode: true },
-      { label: 'Creado', value: formatDate(claim.created_at) },
+      { label: 'Identificador', value: claim.claimUuid, isCode: true },
+      { label: 'Promoción', value: claim.promotionUuid, isCode: true },
+      { label: 'Creado', value: formatDate(claim.createdAt) },
     ],
     claimStatusLabels[claim.status],
     claim.status.toLowerCase(),
@@ -205,7 +205,7 @@ function renderClaim(claim: ClaimResponse, resultSelector: string): void {
 
 function renderPromotionReport(report: PromotionReportResponse): void {
   showResult('#report-result', 'Reporte de promoción', [
-    { label: 'Promoción', value: report.promotion_uuid, isCode: true },
+    { label: 'Promoción', value: report.promotionUuid, isCode: true },
     { label: 'Confirmados', value: String(report.confirmed) },
     { label: 'Pendientes', value: String(report.pending) },
     { label: 'En espera', value: String(report.waiting) },

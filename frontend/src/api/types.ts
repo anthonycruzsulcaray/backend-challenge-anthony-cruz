@@ -12,21 +12,24 @@ export interface CreateClaimRequest {
   user_uuid: string;
 }
 
-export interface PromotionResponse extends CreatePromotionRequest {
-  promotion_uuid: string;
-  created_at: string;
+export interface PromotionResponse {
+  promotionUuid: string;
+  capacity: number;
+  startsAt: string;
+  endsAt: string;
+  createdAt: string;
   status: PromotionStatus;
 }
 
 export interface ClaimResponse {
-  claim_uuid: string;
-  promotion_uuid: string;
+  claimUuid: string;
+  promotionUuid: string;
   status: ClaimStatus;
-  created_at: string;
+  createdAt: string;
 }
 
 export interface PromotionReportResponse {
-  promotion_uuid: string;
+  promotionUuid: string;
   confirmed: number;
   pending: number;
   waiting: number;

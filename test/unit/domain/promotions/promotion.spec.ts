@@ -34,6 +34,28 @@ describe('Promoción', () => {
     ).toThrow(InvalidPromotionError);
   });
 
+  it('rechaza un identificador vacío y una promoción que ya venció al crearse', () => {
+    expect(() =>
+      Promotion.create({
+        uuid: '  ',
+        capacity: 10,
+        startsAt,
+        endsAt,
+        createdAt,
+      }),
+    ).toThrow('El identificador de la promoción es obligatorio.');
+
+    expect(() =>
+      Promotion.create({
+        uuid: 'promotion-1',
+        capacity: 10,
+        startsAt: new Date('2026-01-01T00:00:00.000Z'),
+        endsAt: new Date('2026-01-02T00:00:00.000Z'),
+        createdAt: new Date('2026-01-02T00:00:00.000Z'),
+      }),
+    ).toThrow('La fecha de fin de la promoción debe ser futura.');
+  });
+
   it('rechaza un período de vigencia inválido o invertido', () => {
     expect(() =>
       Promotion.create({

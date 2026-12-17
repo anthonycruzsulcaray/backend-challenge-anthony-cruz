@@ -56,6 +56,12 @@ no declares esos objetos dentro de `repository/`. Los parámetros primitivos
 no requieren una entidad. Esta regla no aplica a los DTO de solicitudes HTTP,
 que permanecen en `src/infrastructure/http/dtos/` y no deben sustituirse por
 entidades de dominio.
+Los casos de uso deben recibir sus parámetros compuestos mediante un único
+objeto de entrada tipado, no como una lista de argumentos posicionales. Al
+construir una entidad desde esa entrada, mapea explícitamente las propiedades
+del request a un objeto local antes de invocar la fábrica; coloca primero los
+datos recibidos y después los valores generados por la aplicación, sin propagar
+el request con `...input`.
 
 ## Persistencia PostgreSQL
 
@@ -227,6 +233,19 @@ Las validaciones locales rutinarias (`npm test`, `npm run test:e2e` y
 El proyecto usa Vitest, según los scripts de `package.json`; escribe y ejecuta
 las pruebas con Vitest (`vi.fn`, `vi.mock`, etc.), no con Jest (`jest.fn`,
 `jest.mock`).
+Por el momento, no crees ni uses servicios locales aislados con el propósito
+de ejecutar pruebas, no ejecutes pruebas de carga y no ejecutes `npm run lint`;
+no es necesario.
+
+Si la API se ejecuta con Docker Compose, después de cambiar su código o algún
+archivo incluido en su imagen, reconstruye la imagen y levanta todos los
+servicios antes de validar la aplicación en ejecución:
+`docker compose up -d --build`. Verifica que los servicios estén activos y que
+la API responda; informa si no fue posible actualizarlos. La recreación de
+contenedores interrumpe solicitudes: solicita autorización cuando pueda afectar
+trabajo en curso o un entorno compartido. No elimines el volumen de PostgreSQL.
+Los cambios exclusivos del frontend con Vite no requieren reconstruir la API, y
+reconstruirla no aplica migraciones a una base existente.
 
 1. Antes de agregar reglas de negocio, consulta la descripción del reto, la
    documentación disponible del proveedor y el código existente. No supongas
@@ -239,7 +258,8 @@ las pruebas con Vitest (`vi.fn`, `vi.mock`, etc.), no con Jest (`jest.fn`,
    - `npm test`: pruebas unitarias; ejecuta como mínimo la suite más específica
      para el comportamiento modificado.
    - `npm run test:e2e`: pruebas end-to-end cuando el cambio afecte HTTP,
-     validaciones o integración.
+     validaciones o integración, siempre que no requieran crear o usar
+     servicios locales aislados.
    - `npm run build`: compilación, especialmente para cambios de lógica o
      arquitectura.
 5. Antes de finalizar, revisa tipos, inyección de dependencias, contratos

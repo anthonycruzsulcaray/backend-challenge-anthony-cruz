@@ -361,11 +361,60 @@ Para abrir una consola de PostgreSQL con los valores configurados, usa
 `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`.
 El proveedor está disponible para la API en `http://provider:9000`.
 
+### Ejecutar el frontend
+
+El frontend se ejecuta como una aplicación Vite independiente y consume la API
+local mediante `http://localhost:3000`. Requiere Node.js 20.19 o superior.
+Antes, completa la puesta en marcha del backend descrita arriba. Si todavía no
+cargaste la imagen `cupos-provider:1.0`, sigue los pasos de verificación y carga
+de esa imagen. Abre dos terminales en la raíz del repositorio.
+
+En la primera terminal, inicia la API, PostgreSQL y el proveedor:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up -d --build
+docker compose ps
+```
+
+En la segunda terminal, inicia Vite. En Windows PowerShell:
+
+```powershell
+cd frontend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd ci
+npm.cmd run dev
+```
+
+`npm.cmd ci` solo es necesario la primera vez o cuando cambie el lockfile. En
+macOS o Linux, usa `npm ci` y `npm run dev`, y reemplaza el condicional por
+`test -f .env || cp .env.example .env`. Abre la dirección que muestra Vite
+(por defecto `http://localhost:5173`). `frontend/.env.example` configura
+`VITE_API_URL=http://localhost:3000`; cámbiala en `frontend/.env` si la API usa
+otra dirección. El backend habilita CORS para el desarrollo local.
+
+Para detener Vite, presiona `Ctrl+C` en su terminal. Para detener los servicios
+Docker sin borrar los datos de PostgreSQL, ejecuta `docker compose stop` desde
+la raíz. Desde `frontend/`, ejecuta `npm.cmd test` y `npm.cmd run build` en
+Windows, o `npm test` y `npm run build` en macOS o Linux.
+
 ### Recrear servicios después de cambios
 
-- Si cambió el código de la API o el `Dockerfile`, reconstruye y recrea solo la
-  API con `docker compose up -d --build api`. Para una compilación sin caché,
-  ejecuta antes `docker compose build --no-cache api`.
+- La imagen de la API contiene una copia compilada del backend: los cambios
+  locales no se reflejan automáticamente en el contenedor. Después de cambiar
+  el código de la API o cualquier archivo incluido en su imagen, reconstruye y
+  levanta todos los servicios antes de probarla desde la web:
+
+  ```sh
+  docker compose up -d --build
+  ```
+
+  Ejecuta el comando desde la raíz, verifica los servicios con
+  `docker compose ps` y comprueba que la API responda. La recreación interrumpe
+  brevemente las solicitudes. Para una compilación sin caché, ejecuta antes
+  `docker compose build --no-cache api`.
+- Los cambios exclusivos del frontend ejecutado con Vite no requieren
+  reconstruir la imagen de la API.
 - Si cambió `.env` o `docker-compose.yml`, aplica la nueva configuración con
   `docker compose up -d --force-recreate`.
 - Si cambiaron el código y la configuración, ejecuta
@@ -439,6 +488,140 @@ base inicializada es `limited_slots` y la API usa el host `postgres` y el
 puerto interno `5432`. La infraestructura mantiene un pool por nombre de base
 de datos y NestJS cierra todos los pools durante el apagado de la aplicación.
 
+## Crear una promoción
+
+`POST /promotions`
+
+```json
+{
+  "capacity": 500,
+  "starts_at": "2026-12-15T10:00:00-05:00",
+  "ends_at": "2026-12-16T10:00:00-05:00"
+}
+```
+
+La respuesta usa `promotionUuid` para el identificador de la promoción.
+Las fechas deben ser timestamps ISO 8601 válidos e incluir zona horaria:
+`Z` para UTC o un offset `±HH:MM`, como `-05:00`. La respuesta normaliza las
+fechas a UTC e incluye el identificador, capacidad, vigencia y estado inicial
+(`SCHEDULED`, `ACTIVE` o `EXPIRED`).
+
+Los cuerpos de promociones y reclamos se validan con Zod antes de ejecutar el
+caso de uso. Un cuerpo inválido devuelve `400` con los errores en `message`;
+las reglas de negocio de la promoción permanecen en el dominio.
+
+## Reporte de una promoción
+
+`GET /promotions/{promotion_uuid}/report` devuelve los conteos de una promoción:
+
+```json
+{
+  "promotionUuid": "c594673e-faa2-4c87-94f8-a207b827a999",
+  "confirmed": 1,
+  "pending": 1,
+  "waiting": 2,
+  "failed": 1,
+  "quarantined": 1
+}
+```
+
+`pending` incluye los reclamos reasignados que aún esperan confirmación.
+`quarantined` cuenta los cupos de reclamos fallidos que permanecen retenidos;
+esos reclamos también se incluyen en `failed`, por lo que ambos conteos se
+superponen. Un cupo se cuenta en cuarentena hasta que el trabajador procesa su
+liberación o reasignación, incluso si ya transcurrió el plazo configurado.
+Al vencer la promoción, los reclamos todavía almacenados en espera se cuentan
+como `failed` de inmediato, igual que en la consulta individual. El reporte se
+obtiene en una sola consulta a PostgreSQL.
+
+Un UUID inválido devuelve `400` y una promoción inexistente devuelve `404`.
+
+El contrato OpenAPI 3.0 con ejemplos está en `reto_tecnico_cupones.yaml`, la
+fuente única de la documentación. La API lo publica en `GET /openapi.yaml`;
+Swagger UI carga ese YAML directamente. Después de modificar el archivo,
+reinicia la API; si usas Docker, reconstruye la imagen de la API.
+
+### Visualizar la documentación localmente
+
+Con la API en ejecución, abre **http://localhost:3000/docs**. Swagger UI
+muestra las rutas y permite probarlas con **Try it out**; sus archivos se
+sirven localmente y la validación externa está desactivada. Las solicitudes
+realizadas desde la interfaz crean o modifican datos reales de la API.
+
+`/openapi.yaml` también permite descargar el contrato. Si la API usa otro
+puerto, reemplaza `3000` por el puerto configurado.
+
+## Reclamos
+
+`POST /promotions/{promotion_uuid}/claims`
+
+```json
+{ "user_uuid": "550e8400-e29b-41d4-a716-446655440000" }
+```
+
+`user_uuid` debe ser un UUID válido. Se eliminan los espacios externos antes de
+validarlo; un valor que no tenga formato UUID devuelve `400`. Solo se admite un
+reclamo por usuario y promoción, incluso si termina en `FAILED`. La columna
+`user_uuid` conserva el tipo `VARCHAR(256)` y los registros existentes no se
+modifican.
+
+Para generar un UUID de usuario desde una consola con Node.js:
+
+```sh
+node -p "require('crypto').randomUUID()"
+```
+
+Copia el resultado en el campo **Identificador de usuario (UUID)** al registrar
+un reclamo desde la web, o úsalo como `user_uuid` en la API. Reutiliza el mismo
+UUID para identificar al mismo usuario en sus solicitudes.
+
+El endpoint devuelve `201` con `claimUuid`, `promotionUuid`, `status` y `createdAt`,
+sin esperar la respuesta del proveedor. Una promoción inexistente devuelve
+`404`; una promoción fuera de vigencia o un reclamo duplicado devuelve `409`.
+`promotion_uuid`, `claim_uuid` y `user_uuid` deben tener formato UUID; las
+solicitudes con un formato inválido reciben `400`. Se eliminan los espacios
+externos antes de validar y usar estos valores; los espacios internos no son
+válidos. Un UUID de ruta válido que no corresponda a un registro almacenado
+recibe `404`.
+
+`GET /claims/{claim_uuid}` devuelve esos mismos campos y el estado actual:
+
+- `PENDING`: ocupa un cupo y espera confirmación del proveedor.
+- `WAITING`: está en lista de espera FIFO y no ocupa un cupo.
+- `CONFIRMED`: proveedor confirmó; el cupo sigue ocupado.
+- `FAILED`: proveedor rechazó o la promoción venció mientras esperaba.
+
+Los nombres `promotionUuid` y `claimUuid` reemplazan a `promotionId` y
+`claimId` en las respuestas; los clientes existentes deben actualizarse.
+Los campos de solicitud usan `snake_case`: `starts_at`, `ends_at` y
+`user_uuid` reemplazan a `startsAt`, `endsAt` y `userUuid`; los clientes deben
+actualizar sus solicitudes. Los nombres de las respuestas no cambian.
+
+Al vencer, no se aceptan nuevos reclamos y los que aún esperan aparecen como
+`FAILED`. El trabajador persiste la transición en segundo plano, también tras
+un reinicio. Las confirmaciones `PENDING` continúan. Un rechazo mantiene el
+cupo en cuarentena durante `QUARANTINE_SECONDS` (600 segundos por defecto);
+al terminar se reasigna al primer reclamo en espera solo si la promoción sigue
+vigente, o se libera. Los errores transitorios se reintentan con la misma
+referencia del reclamo. El proveedor local pierde sus registros al reiniciarse,
+por lo que no ofrece garantía de deduplicación a través de su propio reinicio.
+Aunque su contrato documenta `200` para confirmaciones, el proveedor local
+también puede devolver `200` con estado `REJECTED`; se utiliza el estado del
+cuerpo validado en ese caso.
+
+`CONFIRMATION_PROVIDER_URL` configura el proveedor: en Compose se usa
+`http://provider:9000`; fuera de Docker, usa la dirección alcanzable desde la
+API (por ejemplo, `http://localhost:9000` si el puerto está publicado).
+La cuarentena debe ser un número entero positivo de segundos.
+
+PostgreSQL serializa las asignaciones por promoción y mantiene la unicidad con
+una restricción. Los índices cubren la lista FIFO, reclamos pendientes,
+cuarentenas y vencimientos. El esquema debe migrarse antes de desplegar la API;
+los scripts de inicialización no actualizan volúmenes existentes.
+Si se interrumpe una conexión inactiva, el pool registra el error y puede abrir
+otra al recuperarse PostgreSQL; las operaciones que fallen durante la caída
+siguen notificando el error.
+
 ## Pruebas
 
 ```bash
@@ -464,59 +647,3 @@ Las pruebas relacionadas con reclamos y su procesamiento ya están incluidas:
   simultáneo de cuarentenas y reclamos, y la reversión transaccional ante un
   error al liberar un cupo. El reporte se comprueba sin reclamos, con todos los
   estados, después de una reasignación y al vencer la promoción.
-
-### Pruebas e2e con servicios locales aislados
-
-Las variables `CLAIMS_TEST_*` de `.env.example` se usan solo en las pruebas;
-Vitest las carga desde `.env`, sin cambiar la configuración de la API. Sus
-valores apuntan a PostgreSQL en `127.0.0.1:55432` y al proveedor en
-`http://127.0.0.1:19000`. Para ejecutar todas las pruebas e2e:
-
-```powershell
-docker compose -p cupos-pruebas -f docker-compose.test.yml up -d --wait
-npm run test:e2e
-docker compose -p cupos-pruebas -f docker-compose.test.yml stop
-```
-
-En Windows, usa `npm.cmd` si PowerShell bloquea `npm.ps1`. Los servicios de
-prueba son independientes de los de la aplicación; PostgreSQL guarda sus datos
-temporalmente en memoria. Al detenerlo se pierden sus datos. Las pruebas crean
-y eliminan sus propios esquemas y la prueba del proveedor crea una confirmación.
-No apuntes estas variables a una base ni a un proveedor con datos importantes.
-Si `CLAIMS_TEST_POSTGRES_PORT` no está definido, se omiten las pruebas con
-PostgreSQL; si `CLAIMS_TEST_PROVIDER_URL` no está definido, se omite además la
-prueba con el proveedor real. El puerto del proveedor en el Compose de pruebas
-es fijo; el de PostgreSQL se configura mediante `CLAIMS_TEST_POSTGRES_PORT`.
-
-### Prueba de carga
-
-Con la imagen del proveedor ya cargada, crea un Compose **aislado** con una
-base y proveedor descartables. Antes, comprueba que no existan el proyecto
-`cupos-carga`, su volumen `cupos-carga_postgres_data` ni servicios usando los
-puertos elegidos. Por ejemplo, en PowerShell:
-
-```powershell
-$env:PORT = '13031'
-$env:POSTGRES_PORT = '15543'
-docker compose -p cupos-carga up -d --build --wait
-npm run test:load -- http://127.0.0.1:13031
-docker compose -p cupos-carga down
-```
-
-El volumen del proyecto de prueba permanece después de `down`; revísalo antes
-de eliminarlo. La URL debe apuntar a la API aislada publicada en ese puerto. La prueba crea
-una promoción y hasta 36 000 reclamos: intenta 300 solicitudes por segundo
-durante dos minutos y exige que todas respondan en menos de un segundo. Se
-detiene si alcanza 300 solicitudes simultáneas o si el generador se atrasa más
-de un segundo. Muestra latencias, tasa y errores y devuelve código no cero si
-no se cumple el objetivo. **No la ejecutes contra datos importantes.**
-
-En tres pruebas consecutivas de la optimización, con PostgreSQL en un
-volumen Docker persistente y `fsync` y `synchronous_commit` activos, se
-completaron 36 000 solicitudes por prueba sin errores ni respuestas de un
-segundo o más. La primera tuvo p95 de 51,78 ms y máximo de 148,88 ms; la segunda,
-con los datos de la primera aún presentes, tuvo p95 de 49,70 ms y máximo de
-90,53 ms. La tercera, con el código final y datos acumulados, tuvo p95 de
-48,52 ms y máximo de 85,57 ms. También se verificó la persistencia tras
-reiniciar PostgreSQL y la API. Estos resultados corresponden al entorno local
-medido y no garantizan la misma latencia en otros equipos o despliegues.

@@ -7,6 +7,8 @@ import type {
   PostgresPromotionReportRow,
 } from '../entity/postgres-promotion.entity.ts';
 
+export type { PostgresPromotionReportRow } from '../entity/postgres-promotion.entity.ts';
+
 @Injectable()
 export class PostgresPromotionQuery {
   private readonly connection: Pool;

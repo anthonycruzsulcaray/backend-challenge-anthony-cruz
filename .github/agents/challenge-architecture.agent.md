@@ -52,6 +52,5 @@ pruebas e imports. Actualiza `memoria.md` solo con decisiones o trabajo que se
 haya completado; no presentes propuestas como implementadas.
 
 Después de implementar, ejecuta la suite unitaria o e2e pertinente más pequeña
-y luego `npm run build`. Ejecuta `npm run lint` cuando el lint forme parte del
-alcance solicitado o cuando el cambio pueda afectar muchos archivos.
+y luego `npm run build`. Por el momento, no ejecutes `npm run lint`.
 

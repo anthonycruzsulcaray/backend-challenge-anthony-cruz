@@ -3,15 +3,16 @@ import type { Pool, PoolClient } from 'pg';
 import { POSTGRES_DATABASE_NAMES } from '../constants/postgres.constants.ts';
 import { PostgresConfig } from '../connection/postgres-connection.ts';
 import type {
-  PostgresClaimInsert,
   PostgresClaimRow,
-  PostgresExistingClaimUserRow,
-} from '../entity/postgres-claim.entity.ts';
-import type {
   PostgresCurrentTimeRow,
   PostgresPromotionActiveRow,
   PostgresPromotionClaimRow,
-} from '../entity/postgres-promotion.entity.ts';
+} from '../entity/postgres-claim.entity.ts';
+
+export type {
+  PostgresClaimRow,
+  PostgresPromotionClaimRow,
+} from '../entity/postgres-claim.entity.ts';
 
 @Injectable()
 export class PostgresClaimQuery {
@@ -43,17 +44,8 @@ export class PostgresClaimQuery {
   }
 
   currentTime(client: PoolClient) {
-    return client.query<PostgresCurrentTimeRow>('SELECT clock_timestamp() AS now');
-  }
-
-  findExistingUsers(
-    client: PoolClient,
-    promotionUuid: string,
-    userUuids: string[],
-  ) {
-    return client.query<PostgresExistingClaimUserRow>(
-      'SELECT user_uuid FROM claims WHERE promotion_uuid = $1 AND user_uuid = ANY($2::text[])',
-      [promotionUuid, userUuids],
+    return client.query<PostgresCurrentTimeRow>(
+      'SELECT clock_timestamp() AS now',
     );
   }
 

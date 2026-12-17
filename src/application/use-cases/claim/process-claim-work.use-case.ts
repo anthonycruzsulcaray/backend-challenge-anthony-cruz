@@ -1,4 +1,3 @@
-import type { ConfirmationStatus } from '../../../domain/claim/entity/confirmation-status.entity.ts';
 import type { ClaimWorkRepository } from '../../../domain/claim/repository/claim-work.repository.ts';
 import type { ConfirmationProvider } from '../../../domain/claim/repository/confirmation-provider.ts';
 
@@ -16,14 +15,13 @@ export class ProcessClaimWorkUseCase {
       return maintained;
     }
 
-    let status: ConfirmationStatus;
+    let status: 'CONFIRMED' | 'REJECTED';
     try {
-      const request = {
+      status = await this.confirmationProvider.confirm({
         claimUuid: work.claimUuid,
         promotionUuid: work.promotionUuid,
         userUuid: work.userUuid,
-      };
-      status = await this.confirmationProvider.confirm(request);
+      });
     } catch (error) {
       await this.workRepository.retry(work);
       throw error;
